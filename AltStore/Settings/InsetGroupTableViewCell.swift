@@ -53,12 +53,26 @@ class InsetGroupTableViewCell: UITableViewCell
         self.setup()
     }
     
+    // The inset card and separator were translucent white over the
+    // settings page's old purple background. Since the page lost its
+    // purple (Ann's fork), the overlay follows the interface style:
+    // white in dark mode (unchanged), a faint black in light mode so
+    // the card still reads as a card on the white page.
+    private func overlayColor(darkAlpha: CGFloat, lightAlpha: CGFloat) -> UIColor
+    {
+        UIColor { traitCollection in
+            traitCollection.userInterfaceStyle == .dark
+                ? UIColor.white.withAlphaComponent(darkAlpha)
+                : UIColor.black.withAlphaComponent(lightAlpha)
+        }
+    }
+    
     private func setup()
     {
         self.selectionStyle = .none
         
         self.separatorView.translatesAutoresizingMaskIntoConstraints = false
-        self.separatorView.backgroundColor = UIColor.white.withAlphaComponent(0.25)
+        self.separatorView.backgroundColor = self.overlayColor(darkAlpha: 0.25, lightAlpha: 0.08)
         self.addSubview(self.separatorView)
         
         self.insetView.layer.masksToBounds = true
@@ -68,7 +82,7 @@ class InsetGroupTableViewCell: UITableViewCell
         if let bgColor = self.backgroundColor, bgColor != .clear {
             self.insetView.backgroundColor = bgColor
         } else {
-            self.insetView.backgroundColor = UIColor.white.withAlphaComponent(0.25)
+            self.insetView.backgroundColor = self.overlayColor(darkAlpha: 0.25, lightAlpha: 0.05)
         }
         self.backgroundColor = nil
         
@@ -141,11 +155,11 @@ private extension InsetGroupTableViewCell
         
         if self.isSelectable && (self.isHighlighted || self.isSelected)
         {
-            self.insetView.backgroundColor = UIColor.white.withAlphaComponent(0.55)
+            self.insetView.backgroundColor = self.overlayColor(darkAlpha: 0.55, lightAlpha: 0.10)
         }
         else
         {
-            self.insetView.backgroundColor = UIColor.white.withAlphaComponent(0.25)
+            self.insetView.backgroundColor = self.overlayColor(darkAlpha: 0.25, lightAlpha: 0.05)
         }
     }
 }

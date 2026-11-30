@@ -110,7 +110,7 @@ class AltAppIconsViewController: UICollectionViewController
             var configuration = UIListContentConfiguration.cell()
             configuration.text = section.localizedName
             configuration.textProperties.font = font
-            configuration.textProperties.color = .white.withAlphaComponent(0.8)
+            configuration.textProperties.color = .label.withAlphaComponent(0.85)
             headerView.contentConfiguration = configuration
             
             headerView.backgroundConfiguration = .clear()
@@ -166,7 +166,7 @@ private extension AltAppIconsViewController
 
             if isSelected
             {
-                cell.accessories = [.checkmark(options: .init(tintColor: .white))]
+                cell.accessories = [.checkmark(options: .init(tintColor: .label))]
             }
             else
             {
@@ -175,18 +175,19 @@ private extension AltAppIconsViewController
             
             var backgroundConfiguration = UIBackgroundConfiguration.listPlainCell()
             backgroundConfiguration.backgroundColorTransformer = UIConfigurationColorTransformer { [weak cell] c in
-                if let state = cell?.configurationState, state.isHighlighted 
+                // The card overlay follows the interface style (white in
+                // dark mode, faint black in light mode) now that the page
+                // background is no longer purple; text stays label-coloured
+                // and legible in both modes.
+                let isDark = cell?.traitCollection.userInterfaceStyle == .dark
+                if let state = cell?.configurationState, state.isHighlighted
                 {
-                    // Highlighted, so use darker white for background.
-                    return .white.withAlphaComponent(0.4)
+                    return isDark ? .white.withAlphaComponent(0.4) : .black.withAlphaComponent(0.10)
                 }
                 
-                return .white.withAlphaComponent(0.25)
+                return isDark ? .white.withAlphaComponent(0.25) : .black.withAlphaComponent(0.05)
             }
             cell.backgroundConfiguration = backgroundConfiguration
-                        
-            // Ensure text is legible on green background.
-            cell.overrideUserInterfaceStyle = .dark
         }
         
         return dataSource
