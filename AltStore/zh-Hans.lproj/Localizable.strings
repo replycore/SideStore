@@ -1,4 +1,4 @@
-/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,045 entries). */
+/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,037 entries). */
 
 "#%d" = "第 %d 项";
 "%1$@ (%2$@)" = "%1$@（%2$@）";
@@ -284,7 +284,6 @@
 "Bind Port must be a valid number between 1 and 65535." = "绑定端口必须是 1 至 65535 的有效数字。";
 "Boolean Value" = "布尔值";
 "Browsable Domains" = "可浏览的域名";
-"Browse" = "浏览";
 "Browse Bundle Contents" = "浏览应用包内容";
 "Browse and download apps directly from SideStore." = "直接从 SideStore 浏览并下载应用。";
 "Build" = "构建版本";
@@ -1098,7 +1097,6 @@
 "No App Groups found on Developer Portal." = "开发者门户中未找到 App Group。";
 "No App IDs found. Create an App ID first." = "未找到应用 ID，请先创建。";
 "No App IDs registered on Developer Portal." = "开发者门户中没有已注册的应用 ID。";
-"No Apps" = "没有应用";
 "No Bonjour services are currently advertised in this domain." = "当前域中没有通过 Bonjour 广播的服务。";
 "No Compatible Profiles" = "没有兼容的描述文件";
 "No Connection" = "无连接";
@@ -1259,7 +1257,6 @@
 "Please enter the 6-digit verification code sent via phone call." = "请输入电话语音提供的 6 位验证码。";
 "Please enter the 6-digit verification code that was sent to your Apple devices." = "请输入发送到 Apple 设备的 6 位验证码。";
 "Please enter your Apple ID password to complete sign-in." = "请输入 Apple ID 密码完成登录。";
-"Please make sure your spelling is correct, or try searching for another app." = "请检查拼写，或尝试搜索其他应用。";
 "Please remove the existing source in order to add this one." = "请先移除现有软件源，再添加此软件源。";
 "Please restart SideStore" = "请重新启动 SideStore";
 "Please try again later." = "请稍后重试。";
@@ -1656,7 +1653,6 @@
 "Sonos Speaker System" = "Sonos 扬声器系统";
 "Sort By" = "排序依据";
 "Sort Certificates" = "证书排序";
-"Sort by…" = "排序方式……";
 "Sort: %@" = "排序：%@";
 "Sort: Name (A to Z)" = "排序：名称（A 到 Z）";
 "Sort: Name (Z to A)" = "排序：名称（Z 到 A）";
@@ -1847,8 +1843,6 @@
 "Unable to Change App Icon" = "无法更改应用图标";
 "Unable to Check for Updates" = "无法检查更新";
 "Unable to Clear Cache" = "无法清理缓存";
-"Unable to Fetch Apps" = "无法获取应用";
-"Unable to Fetch News" = "无法获取新闻";
 "Unable to Launch SideStore" = "无法启动 SideStore";
 "Unable to Load Recommended Sources" = "无法加载推荐软件源";
 "Unable to Refresh Store" = "无法刷新商店";
@@ -1921,8 +1915,6 @@
 "Version 2 (SHA-256)" = "版本 2（SHA-256）";
 "Version 4.4.2" = "版本 4.4.2";
 "Version Notes" = "版本说明";
-"View All" = "查看全部";
-"View All Apps" = "查看全部应用";
 "View App IDs" = "查看应用 ID";
 "View Error" = "查看错误";
 "View Error Log" = "查看错误日志";
