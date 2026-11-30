@@ -35,25 +35,6 @@ class TitleCollectionReusableView: UICollectionReusableView
     }
 }
 
-class ButtonCollectionReusableView: UICollectionReusableView
-{
-    let button: UIButton
-    
-    override init(frame: CGRect)
-    {
-        self.button = UIButton(type: .system)
-        self.button.translatesAutoresizingMaskIntoConstraints = false
-        
-        super.init(frame: frame)
-        
-        self.addSubview(self.button, pinningEdgesWith: .zero)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}
-
 class TextViewCollectionViewCell: UICollectionViewCell
 {
     let textView = CollapsingTextView(frame: .zero)

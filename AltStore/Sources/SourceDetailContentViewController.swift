@@ -25,7 +25,6 @@ extension SourceDetailContentViewController
     private enum ElementKind: String
     {
         case title
-        case button
     }
 }
 
@@ -64,7 +63,6 @@ class SourceDetailContentViewController: UICollectionViewController
         
         self.collectionView.register(NewsCollectionViewCell.nib, forCellWithReuseIdentifier: "NewsCell")
         self.collectionView.register(TitleCollectionReusableView.self, forSupplementaryViewOfKind: ElementKind.title.rawValue, withReuseIdentifier: ElementKind.title.rawValue)
-        self.collectionView.register(ButtonCollectionReusableView.self, forSupplementaryViewOfKind: ElementKind.button.rawValue, withReuseIdentifier: ElementKind.button.rawValue)
         
         self.dataSource.proxy = self
         self.collectionView.dataSource = self.dataSource
@@ -110,14 +108,10 @@ private extension SourceDetailContentViewController
                 let groupSize = NSCollectionLayoutSize(widthDimension: .absolute(groupWidth), heightDimension: heightDimension)
                 let group = NSCollectionLayoutGroup.horizontal(layoutSize: groupSize, subitems: [item])
                 
-                let buttonSize = NSCollectionLayoutSize(widthDimension: .estimated(60), heightDimension: .estimated(20))
-                let sectionFooter = NSCollectionLayoutBoundarySupplementaryItem(layoutSize: buttonSize, elementKind: ElementKind.button.rawValue, alignment: .bottomTrailing)
-                
                 let layoutSection = NSCollectionLayoutSection(group: group)
                 layoutSection.interGroupSpacing = 10
                 layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: sectionInset, bottom: 4, trailing: sectionInset)
                 layoutSection.orthogonalScrollingBehavior = .groupPagingCentered
-                layoutSection.boundarySupplementaryItems = [sectionFooter]
                 return layoutSection
                 
             case .featuredApps:
@@ -132,14 +126,11 @@ private extension SourceDetailContentViewController
                 let titleSize = NSCollectionLayoutSize(widthDimension: .estimated(75), heightDimension: .estimated(40))
                 let titleHeader = NSCollectionLayoutBoundarySupplementaryItem(layoutSize: titleSize, elementKind: ElementKind.title.rawValue, alignment: .topLeading)
                 
-                let buttonSize = NSCollectionLayoutSize(widthDimension: .estimated(60), heightDimension: .estimated(20))
-                let buttonHeader = NSCollectionLayoutBoundarySupplementaryItem(layoutSize: buttonSize, elementKind: ElementKind.button.rawValue, alignment: .bottomTrailing)
-                
                 let layoutSection = NSCollectionLayoutSection(group: group)
                 layoutSection.interGroupSpacing = 15
                 layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 15 /* independent of sectionInset */, leading: sectionInset, bottom: 4, trailing: sectionInset)
                 layoutSection.orthogonalScrollingBehavior = .none
-                layoutSection.boundarySupplementaryItems = [titleHeader, buttonHeader]
+                layoutSection.boundarySupplementaryItems = [titleHeader]
                 return layoutSection
                 
             case .about:
@@ -269,33 +260,6 @@ private extension SourceDetailContentViewController
     }
 }
 
-private extension SourceDetailContentViewController
-{
-    @objc func viewAllNews()
-    {
-        self.performSegue(withIdentifier: "showAllNews", sender: nil)
-    }
-    
-    @objc func viewAllApps()
-    {
-        self.performSegue(withIdentifier: "showAllApps", sender: nil)
-    }
-    
-    @IBSegueAction
-    func makeNewsViewController(_ coder: NSCoder) -> UIViewController?
-    {
-        let newsViewController = NewsViewController(source: self.source, coder: coder)
-        return newsViewController
-    }
-    
-    @IBSegueAction
-    func makeBrowseViewController(_ coder: NSCoder) -> UIViewController?
-    {
-        let browseViewController = BrowseViewController(source: self.source, coder: coder)
-        return browseViewController
-    }
-}
-
 extension SourceDetailContentViewController
 {
     override func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView
@@ -306,27 +270,16 @@ extension SourceDetailContentViewController
         let kind = ElementKind(rawValue: kind)!
         switch (section, kind)
         {
-        case (.news, _):
-            let buttonView = supplementaryView as! ButtonCollectionReusableView
-            buttonView.button.setTitle(NSLocalizedString("View All", comment: ""), for: .normal)
-            
-            buttonView.button.removeTarget(self, action: nil, for: .primaryActionTriggered)
-            buttonView.button.addTarget(self, action: #selector(SourceDetailContentViewController.viewAllNews), for: .primaryActionTriggered)
-            
         case (.featuredApps, .title):
             let titleView = supplementaryView as! TitleCollectionReusableView
             titleView.label.text = NSLocalizedString("Featured Apps", comment: "")
             
-        case (.featuredApps, .button):
-            let buttonView = supplementaryView as! ButtonCollectionReusableView
-            buttonView.button.setTitle(NSLocalizedString("View All Apps", comment: ""), for: .normal)
-            
-            buttonView.button.removeTarget(self, action: nil, for: .primaryActionTriggered)
-            buttonView.button.addTarget(self, action: #selector(SourceDetailContentViewController.viewAllApps), for: .primaryActionTriggered)
-            
         case (.about, _):
             let titleView = supplementaryView as! TitleCollectionReusableView
             titleView.label.text = NSLocalizedString("About", comment: "")
+            
+        default:
+            break
         }
         
         return supplementaryView
