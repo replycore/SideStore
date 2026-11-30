@@ -118,17 +118,16 @@ def set_marketing_version(version):
 
 def compute_normalized_version(marketing, build_num, short):
     # Ann's fork version stamp (2026-11-30): four
-    # segments — upstream's three, plus a segment
-    # made of the build date (her timezone) and
-    # the workflow run number, so every nightly is
-    # distinguishable and her own source can spot
-    # a newer build. The commit hash is no longer
-    # part of the version string.
-    tz = datetime.timezone(datetime.timedelta(hours=8))
-    now = datetime.datetime.now(tz)
-    date = now.strftime("%Y%m%d")   # normalized date
+    # segments — upstream's three, plus the workflow
+    # run number alone as the fourth, so every
+    # nightly is distinguishable and her own source
+    # can spot a newer build. The commit hash is no
+    # longer part of the version string. (The first
+    # cut packed the build date in front of the run
+    # number; she found that too long and ordered
+    # it dropped.)
     base = marketing.strip()
-    return f"{base}.{date}{int(build_num):02d}"
+    return f"{base}.{int(build_num)}"
 
 # ----------------------------------------------------------
 # CLEAN
