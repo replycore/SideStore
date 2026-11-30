@@ -240,6 +240,47 @@ public class DatabaseManager: @unchecked Sendable
                     }
                 }
                 context.delete(staleSource)
+                
+                // The host app's own entry survives the
+                // source (above), but the versions the
+                // built-in feed merged into it do not get
+                // to stay: they are upstream's data (in
+                // the combined app, the upstream
+                // LiveContainer versions), and as long as
+                // they sit there the entry keeps offering
+                // a bogus "update" even with the source
+                // gone. Drop every version stamped with
+                // the built-in source's identifier except
+                // the 0.0.0 placeholder; if nothing is
+                // left, re-seed that placeholder so the
+                // entry keeps a valid version list.
+                // Versions from sources she added herself
+                // carry their own identifiers and stay.
+                // (Temporary, like the deletion above:
+                // both come out once her database is
+                // confirmed clean.)
+                if let hostApp = StoreApp.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)
+                {
+                    let feedVersions = hostApp.versions.filter { $0.sourceID == Source.altStoreIdentifier && $0.version != "0.0.0" }
+                    if !feedVersions.isEmpty
+                    {
+                        var keptVersions = hostApp.versions.filter { !feedVersions.contains($0) }
+                        feedVersions.forEach { context.delete($0) }
+                        if keptVersions.isEmpty
+                        {
+                            keptVersions = [AppVersion.makeAppVersion(version: "0.0.0",
+                                                                      buildVersion: nil,
+                                                                      channel: ReleaseTrackType.stable.description,
+                                                                      date: Date.distantPast,
+                                                                      downloadURL: AppConstants.Sources.sideStoreWebsite,
+                                                                      size: 0,
+                                                                      appBundleID: hostApp.bundleIdentifier,
+                                                                      sourceID: Source.altStoreIdentifier,
+                                                                      in: context)]
+                        }
+                        try? hostApp.setVersions(keptVersions)
+                    }
+                }
             }
             
             let storeApp: StoreApp
