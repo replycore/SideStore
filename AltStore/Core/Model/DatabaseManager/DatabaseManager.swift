@@ -213,19 +213,34 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
-            let altStoreSource: Source
-            
-            if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
+            // Ann's fork carries no built-in source
+            // (2026-11-30): upstream seeded a default
+            // "SideStore Offical" source here and
+            // re-created it on every launch, but her
+            // updates ship as new builds of her own
+            // repos, never through that source — so
+            // delete it for good, including the copy
+            // already sitting in existing databases.
+            // Apps installed from it keep their
+            // records, detached; catalog entries
+            // never installed go with the source.
+            // The SideStore app entry below works
+            // with no source at all.
+            if let staleSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
             {
-                altStoreSource = source
+                for app in staleSource.apps
+                {
+                    if app.installedApp == nil
+                    {
+                        context.delete(app)
+                    }
+                    else
+                    {
+                        app.source = nil
+                    }
+                }
+                context.delete(staleSource)
             }
-            else
-            {
-                altStoreSource = Source.makeAltStoreSource(in: context)
-            }
-            
-            // Make sure to always update source URL to be current.
-            try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
             
             let storeApp: StoreApp
             
@@ -236,7 +251,6 @@ public class DatabaseManager: @unchecked Sendable
             else
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
-                storeApp.source = altStoreSource
             }
                         
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber

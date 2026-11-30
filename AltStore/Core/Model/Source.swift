@@ -14,7 +14,6 @@ public extension Source
 
     // @livecontainer
     @objc dynamic static let altStoreSourceURL = AppConstants.Sources.sideStoreCommunitySourceURL
-    static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
@@ -356,23 +355,6 @@ public extension Source
     @nonobjc class func fetchRequest() -> NSFetchRequest<Source>
     {
         return NSFetchRequest<Source>(entityName: "Source")
-    }
-    
-    class func makeAltStoreSource(in context: NSManagedObjectContext) -> Source
-    {
-        let source = Source(context: context)
-        source.name = "SideStore Offical"
-        source.groupID = Source.altStoreGroupIdentifier
-        source.identifier = Source.altStoreIdentifier
-        try! source.setSourceURL(Source.altStoreSourceURL)
-        
-        return source
-    }
-    
-    class func fetchAltStoreSource(in context: NSManagedObjectContext) -> Source?
-    {
-        let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
-        return source
     }
     
     class func make(name: String, groupID: String, sourceURL: URL, context: NSManagedObjectContext) -> Source
