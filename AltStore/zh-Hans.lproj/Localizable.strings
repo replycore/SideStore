@@ -1,4 +1,4 @@
-/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,039 entries). */
+/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,114 entries). */
 
 "#%d" = "第 %d 项";
 "%1$@ (%2$@)" = "%1$@（%2$@）";
@@ -13,19 +13,27 @@
 "%@ Log Empty" = "%@ 日志为空";
 "%@ News" = "%@ 新闻";
 "%@ Unsupported Updates Available" = "有 %@ 个不兼容的更新";
+"%@ active on portal" = "%@ 活跃于门户";
 "%@ beta" = "%@ 测试版";
 "%@ by %@" = "%@，作者：%@";
+"%@ bytes" = "%@ 字节";
+"%@ configured" = "%@ 已配置";
 "%@ could not be found." = "找不到 %@。";
 "%@ created successfully." = "%@ 创建成功。";
+"%@ devices" = "%@ 台设备";
 "%@ does not have any app versions." = "%@ 没有可用的应用版本。";
 "%@ does not support iOS %@." = "%@ 不支持 iOS %@。";
 "%@ error %@." = "%@ 错误：%@。";
 "%@ failed with code %@." = "%@ 失败，错误代码：%@。";
 "%@ failed." = "%@ 失败。";
+"%@ features" = "%@ 项功能";
 "%@ is currently locked." = "%@ 当前已锁定。";
 "%@ is not currently running on %@." = "%@ 当前未在 %@ 上运行。";
+"%@ items" = "%@ 项";
 "%@ may request access to the following:" = "%@ 可能会请求以下访问权限：";
 "%@ received an invalid request from SideStore." = "%@ 收到了来自 SideStore 的无效请求。";
+"%@ registered" = "%@ 已注册";
+"%@ registered on portal" = "%@ 已在门户注册";
 "%@ requires %@ App IDs, but %@." = "%@ 需要 %@ 个 App ID，但 %@。";
 "%@ requires %@ or later." = "%@ 需要 %@ 或更高版本。";
 "%@ requires additional permissions not specified by the source." = "%@ 请求了软件源未声明的额外权限。";
@@ -36,6 +44,7 @@
 "%@ timed out." = "%@ 请求超时。";
 "%@ unexpectedly quit." = "%@ 意外退出。";
 "%@: %@" = "%@：%@";
+"%@ms" = "%@ms";
 "%d File(s)" = "%d 个文件";
 "%d Folder(s)" = "%d 个文件夹";
 "%d Instance(s)" = "%d 个实例";
@@ -51,6 +60,7 @@
 "%d registered on portal" = "开发者平台已注册 %d 项";
 "%d update(s) available" = "有 %d 项更新";
 "%dms" = "%d 毫秒";
+"'%@' exists on the Apple Developer Portal. Do you want to delete it from Apple's servers as well, or only delete the local cache?" = "“%@”已存在于 Apple 开发者门户上。要同时从 Apple 的服务器上删除，还是只删除本地缓存？";
 "'Device IP' and 'RemotePair Port' are optional and if specified should match exactly as in the target VPN's config or Leave empty to prefer auto-discovery/default port %@." = "“设备 IP”和“RemotePair 端口”均为可选项。填写时必须与目标 VPN 配置完全一致；留空则优先自动发现或使用默认端口 %@。";
 "'Device IP' is mandatory. 'RemotePair Port' is optional (prefers auto-discovery or default %@." = "必须填写“设备 IP”；“RemotePair 端口”可留空，届时优先自动发现或使用默认端口 %@。";
 "(%@)" = "（%@）";
@@ -78,6 +88,7 @@
 "ACCOUNT, CERTIFICATE, & PAIRING DATA" = "账户、证书和配对数据";
 "ACTIONS" = "操作";
 "ACTIVATE" = "激活";
+"ACTIVE ENTITLEMENTS (%@)" = "已启用的权限（%@）";
 "ACTIVE PROTOCOL" = "当前协议";
 "ADD" = "添加";
 "ADVANCED SETTINGS" = "高级设置";
@@ -88,6 +99,7 @@
 "APPEARANCE & THEMES" = "外观与主题";
 "APPLE AUTH (IDMSA)" = "Apple 身份验证（IDMSA）";
 "APPLE ID" = "苹果账户";
+"AVAILABLE FOR YOUR ACCOUNT (%@)" = "你的账户可用的（%@）";
 "About" = "关于";
 "Accept IPv6 Config" = "允许 IPv6 配置";
 "Access WiFi Information" = "访问 Wi-Fi 信息";
@@ -125,6 +137,7 @@
 "Add Private Key" = "添加私钥";
 "Add Provisioning Profile" = "添加配置描述文件";
 "Add Source" = "添加软件源";
+"Add item (e.g. group.id)" = "添加项（例如 group.id）";
 "Add pKey (.der)" = "添加私钥（.der）";
 "Add pKey (.pem)" = "添加私钥（.pem）";
 "Added" = "已添加";
@@ -172,6 +185,7 @@
 "App Default" = "应用默认值";
 "App Details" = "应用详情";
 "App Extensions" = "应用扩展";
+"App Extensions (%@)" = "App 扩展（%@）";
 "App Extensions (%d)" = "应用扩展（%d）";
 "App File Size Check" = "应用文件大小检查";
 "App Group" = "App 群组";
@@ -179,6 +193,7 @@
 "App Group Details" = "App Group 详情";
 "App Group Discrepancy" = "App Group 不一致";
 "App Groups" = "App Group";
+"App Groups (%@)" = "App 群组（%@）";
 "App Groups (%d)" = "App Group（%d）";
 "App Groups enable data sharing across multiple apps and extensions within the same developer team. Tap a group to edit its name or delete it." = "App 群组可让同一开发者团队的多个应用及扩展共享数据。轻点群组可重命名或删除。";
 "App ID" = "应用 ID";
@@ -212,8 +227,10 @@
 "Apple Mobile Device v2" = "Apple 移动设备 v2";
 "Apple QUIC Service" = "苹果 QUIC 服务";
 "Apple Remote Desktop" = "苹果远程桌面";
+"Apple TV" = "Apple TV";
 "Apple TV / Manual" = "Apple TV／手动";
 "Apple TV Companion Remote Protocol" = "Apple TV 遥控协议";
+"Apple Watch" = "Apple Watch";
 "Apple automatically provisions active certificates and devices for this App ID and platform." = "Apple 会为此 App ID 和平台自动配置有效的证书与设备。";
 "Approve" = "批准";
 "Apps Refresh Automatically" = "应用自动刷新";
@@ -227,10 +244,12 @@
 "Are you sure you want to delete %@%@? This will also remove any associated provisioning profiles." = "确定删除 %@%@？关联的描述文件也会一并移除。";
 "Are you sure you want to delete '%@' (%@) from Apple Developer Portal?" = "确定从 Apple 开发者平台删除“%@”（%@）？";
 "Are you sure you want to delete '%@' (%@) from the Apple Developer Portal?" = "确定从 Apple 开发者平台删除“%@”（%@）？";
+"Are you sure you want to delete '%@' from local storage? Any apps assigned to this profile will revert to default." = "确定要从本地存储中删除“%@”吗？分配了此描述文件的 App 将恢复为默认。";
 "Are you sure you want to delete '%@' from the Apple Developer Portal?" = "确定从 Apple 开发者平台删除“%@”？";
 "Are you sure you want to delete the backup for this app? This action cannot be undone." = "确定删除此应用的备份？此操作无法撤销。";
 "Are you sure you want to delete this certificate locally? This will remove it from the cached local store." = "确定从本地删除此证书？缓存中的证书也会移除。";
 "Are you sure you want to disable '%@' on the Apple Developer Portal? Disabled devices will not be included in newly generated provisioning profiles." = "确定在 Apple 开发者平台停用“%@”？停用的设备不会被加入新生成的描述文件。";
+"Are you sure you want to permanently delete these %@ items?" = "确定要永久删除这 %@ 项吗？";
 "Are you sure you want to permanently delete these %d items?" = "确定永久删除这 %d 项？";
 "Are you sure you want to remove the imported catalog '%@' and return to the default server URL?" = "确定移除已导入的目录“%@”，恢复默认服务器地址？";
 "Are you sure you want to remove the source “%@”?" = "确定移除软件源“%@”吗？";
@@ -240,8 +259,11 @@
 "Are you sure you want to sign out? You will no longer be able to install or refresh apps once you sign out." = "确定退出登录？退出后将无法安装或刷新应用。";
 "Ascending" = "升序";
 "Asset Designer" = "资源设计器";
+"Assigned: %@" = "已分配：%@";
 "Associated App Groups" = "关联的 App Group";
+"Associated Certificates (%@)" = "关联的证书（%@）";
 "Associated Certificates (%d)" = "关联证书（%d）";
+"Associated Devices (%@)" = "关联的设备（%@）";
 "Associated Devices (%d)" = "关联设备（%d）";
 "Associated Domains" = "关联域名";
 "At least one app" = "至少一个应用";
@@ -315,12 +337,14 @@
 "Cannot Send Mail" = "无法发送邮件";
 "Cannot activate certificate: private key missing." = "无法激活证书：缺少私钥。";
 "Cannot register more than 10 App IDs within a 7 day period." = "7 天内最多注册 10 个应用 ID。";
+"Capabilities & Features (%@)" = "能力与功能（%@）";
 "Capabilities & Features (%d)" = "权限与功能（%d）";
 "Catalog File" = "目录文件";
 "Categories" = "分类";
 "Category (Recognized / Other)" = "类别（已识别／其他）";
 "Cellular" = "蜂窝网络";
 "Cellular Refresh" = "蜂窝网络刷新";
+"Cert: %@" = "证书：%@";
 "Certificate" = "证书";
 "Certificate Details" = "证书详情";
 "Certificate ID" = "证书 ID";
@@ -336,6 +360,8 @@
 "Certificate revoked on Apple's servers. Local copy preserved." = "证书已从 Apple 服务器撤销，本地副本仍保留。";
 "Certificate revoked successfully." = "证书已成功撤销。";
 "Certificates" = "证书";
+"Certificates (%@)" = "证书（%@）";
+"Certificates (%@/%@)" = "证书（%@/%@）";
 "Certificates (%d)" = "证书（%d）";
 "Certificates (%d/%d)" = "证书（%d/%d）";
 "Certificates registered on your Apple Developer team. Revoking invalidates the certificate on Apple's portal." = "已注册到 Apple 开发者团队的证书。撤销后，证书将在 Apple 开发者平台上失效。";
@@ -519,10 +545,12 @@
 "Default (Automatic Team Profile)" = "默认（自动配置团队描述文件）";
 "Default Import Mode" = "默认导入模式";
 "Delete" = "删除";
+"Delete %@ Selected Items?" = "删除选中的 %@ 项？";
 "Delete %d Selected Items?" = "删除选中的 %d 个项目？";
 "Delete & Exit" = "删除并退出";
 "Delete (%d)" = "删除（%d）";
 "Delete All" = "全部删除";
+"Delete All (%@)" = "删除全部（%@）";
 "Delete All (%d)" = "全部删除（%d）";
 "Delete All Profiles on Portal" = "删除开发者门户中的所有描述文件";
 "Delete App" = "删除应用";
@@ -559,6 +587,7 @@
 "Deselect All" = "取消全选";
 "Developer" = "开发者";
 "Developer Account" = "开发者账户";
+"Developer Certificates (%@)" = "开发者证书（%@）";
 "Developer Certificates (%d)" = "开发者证书（%d）";
 "Developer Disk Image (DDI)" = "开发者磁盘映像（DDI）";
 "Developer Options" = "开发者选项";
@@ -589,6 +618,7 @@
 "Device is not reachable at the specified IP or Endpoint." = "无法通过指定 IP 或端点访问设备。";
 "Device registration pending" = "尚需注册设备";
 "Devices" = "设备";
+"Devices (%@/%@)" = "设备（%@/%@）";
 "Devices (%d/%d)" = "设备（%d/%d）";
 "Devices registered on your developer team can run development-signed apps. Tap any device to edit its name, disable, or delete it." = "开发者团队注册的设备可运行开发签名应用。轻点设备可重命名、停用或删除。";
 "Diagnostics & Tools" = "诊断与工具";
@@ -605,6 +635,7 @@
 "Disabled" = "已禁用";
 "Disabled Device '%@'" = "已停用设备“%@”";
 "Disconnected" = "已断开连接";
+"Discovered Interfaces (%@)" = "发现的接口（%@）";
 "Discovered Interfaces (%d)" = "发现的网络接口（%d）";
 "Discovering Bonjour…" = "正在发现 Bonjour 服务…";
 "Discovery" = "发现";
@@ -684,6 +715,7 @@
 "Entitlement" = "权限声明";
 "Entitlement Key" = "权限声明键";
 "Entitlements" = "权限声明";
+"Entitlements (%@)" = "权限（%@）";
 "Entitlements (%d)" = "权限声明（%d）";
 "Entitlements are additional permissions that grant access to certain system services, including potentially sensitive information." = "授权权限（Entitlements）用于允许应用访问特定系统服务，其中可能包含敏感信息。";
 "Entry Point" = "入口点";
@@ -707,6 +739,7 @@
 "Expires in %d " = "%d 后到期";
 "Expires: %@" = "到期时间：%@";
 "Expiry Date" = "到期日期";
+"Explore Structure (%@ keys)" = "浏览结构（%@ 个键）";
 "Explore Structure (%d keys)" = "浏览结构（%d 个键）";
 "Export" = "导出";
 "Export (.der)" = "导出（.der）";
@@ -746,6 +779,7 @@
 "Extended Virtual Addressing" = "扩展虚拟寻址";
 "Extension Metadata" = "扩展元数据";
 "Extension bundle identifier is managed relative to the main application." = "扩展的包标识符会根据主应用的包标识符进行管理。";
+"Extracting %@..." = "正在解压 %@……";
 "Extracting %@…" = "正在解压 %@…";
 "Extraction Failed" = "解压失败";
 "FEATURE FLAGS" = "功能开关";
@@ -814,6 +848,7 @@
 "Files (%d)" = "文件（%d）";
 "Fill Current Device Name" = "填入当前设备名称";
 "Filter & Sort" = "筛选与排序";
+"Filter keys..." = "筛选键……";
 "Finish Refresh" = "完成刷新";
 "First Letter" = "首字母";
 "Folders (%d)" = "文件夹（%d）";
@@ -823,6 +858,8 @@
 "Follow us on Twitter!" = "在 Twitter 关注我们！";
 "For your protection, please remove the source and uninstall" = "为保障安全，请移除该软件源并卸载";
 "Format Version" = "格式版本";
+"Found certificate '%@' in this profile, but no matching private key (.p12) was found in SideStore.\n\nContinuing means this profile will not be usable for signing apps until a matching signing certificate with private key is imported." = "在此描述文件中找到了证书“%@”，但 SideStore 中没有匹配的私钥（.p12）。\n\n继续后，此描述文件将无法用于签名 App，直到导入带私钥的匹配签名证书。";
+"Found matching signing certificate '%@' with private key in SideStore.\n\nWould you like to link and save this profile?" = "在 SideStore 中找到了带私钥的匹配签名证书“%@”。\n\n要关联并保存此描述文件吗？";
 "Free" = "免费";
 "Free Developer Account" = "免费开发者账户";
 "Free Developer Profile" = "免费开发者描述文件";
@@ -940,6 +977,7 @@
 "Increased Debugging Memory Limit" = "提高调试内存限制";
 "Increased Memory Limit" = "提高内存限制";
 "Info" = "信息";
+"Info.plist" = "Info.plist";
 "Initiating pairing handshake on %@:%@..." = "正在向 %@:%@ 发起配对握手……";
 "Install" = "安装";
 "Install %@" = "安装 %@";
@@ -970,6 +1008,7 @@
 "Invalid parameters: \n%@" = "参数无效：\n%@";
 "Issuer" = "签发者";
 "Item" = "项目";
+"Items (comma-separated)" = "项目（用逗号分隔）";
 "JIT Enabled For %@" = "已为 %@ 启用 JIT";
 "JIT Requirements" = "JIT 使用要求";
 "JIT Successfully Enabled" = "JIT 已成功启用";
@@ -1011,6 +1050,7 @@
 "Lifestyle" = "生活方式";
 "Link & Save" = "关联并保存";
 "Link Signing Certificate?" = "关联签名证书？";
+"Linked Libraries (%@)" = "链接的库（%@）";
 "Linked Libraries (%d)" = "链接的动态库（%d）";
 "Load Only" = "仅加载";
 "Loaded (Connection down)" = "已加载（连接已断开）";
@@ -1032,6 +1072,7 @@
 "Loopback" = "环回";
 "Lost connection to SideStore." = "已失去与 SideStore 的连接。";
 "MANAGEMENT" = "管理";
+"MINIMUXER" = "MINIMUXER";
 "MINIMUXER BACKEND" = "Minimuxer 后端";
 "Mac" = "Mac 电脑";
 "Mach-O Dump" = "Mach-O 转储";
@@ -1052,6 +1093,7 @@
 "Manual Configuration" = "手动配置";
 "Manual Override" = "手动覆盖";
 "Manually select which signing certificates and test devices are authorized." = "手动选择允许使用的签名证书和测试设备。";
+"Matches installed app \"%@\" — will update existing app" = "与已安装的 App“%@”匹配——将更新现有 App";
 "Matter Device Commissioning" = "Matter 设备配网";
 "Matter Smart Home Device" = "Matter 智能家居设备";
 "Message Queuing Telemetry Transport (MQTT)" = "消息队列遥测传输（MQTT）";
@@ -1068,8 +1110,10 @@
 "More" = "更多";
 "Mounted" = "已挂载";
 "Multipath" = "多路径";
+"My App" = "我的 App";
 "My Apps" = "我的应用";
 "NFC Tag Reading" = "读取 NFC 标签";
+"NO" = "否";
 "Name" = "名称";
 "Name (A to Z)" = "名称（A 至 Z）";
 "Name (Z to A)" = "名称（Z 至 A）";
@@ -1077,6 +1121,7 @@
 "Name (e.g. Shared Storage)" = "名称（例如：共享存储）";
 "Name of the shortcut in Apple Shortcuts app" = "Apple 快捷指令中的名称";
 "Name: " = "名称：";
+"Nested Extensions (%@)" = "嵌套扩展（%@）";
 "Nested Extensions (%d)" = "嵌套扩展（%d）";
 "Network Connection Error:\n%@\n\nPlease connect to Wi-Fi before attempting further operations." = "网络连接错误：\n%@\n\n请连接 Wi-Fi 后重试。";
 "Network Connectivity" = "网络连接";
@@ -1278,6 +1323,7 @@
 "Printer" = "打印机";
 "Privacy" = "隐私";
 "Privacy Permission" = "隐私权限";
+"Privacy Permissions (%@)" = "隐私权限（%@）";
 "Privacy Permissions (%d)" = "隐私权限（%d）";
 "Private Documents" = "私有文稿目录";
 "Private Key Data" = "私钥数据";
@@ -1304,9 +1350,11 @@
 "Protocol for streaming of audio/video content" = "用于音视频流传输的协议";
 "Provide a numeric ID to identify the widget" = "提供数字 ID 以标识小组件";
 "Provision Signing Certificate" = "配置签名证书";
+"Provisioned Devices (%@)" = "已配置的设备（%@）";
 "Provisioned Devices (%d)" = "已配置设备（%d）";
 "Provisioning Profile" = "配置描述文件";
 "Provisioning Profiles" = "配置描述文件";
+"Provisioning Profiles (%@)" = "描述文件（%@）";
 "Provisioning Profiles (%d)" = "配置描述文件（%d）";
 "Provisioning profiles dictate entitlements, device permissions, and expiration dates. Profiles sync automatically with your developer account." = "配置描述文件决定应用的权限声明、获准使用的设备及有效期，并会与开发者账户自动同步。";
 "Provisioning signing certificate…" = "正在配置签名证书…";
@@ -1360,9 +1408,11 @@
 "Register App ID" = "注册 App ID";
 "Register Device" = "注册设备";
 "Registered App ID '%@'" = "已注册 App ID“%@”";
+"Registered App IDs (%@)" = "已注册的 App ID（%@）";
 "Registered App IDs (%d)" = "已注册的 App ID（%d）";
 "Registered Device '%@'" = "已注册设备“%@”";
 "Registered Devices" = "已注册设备";
+"Registered Devices (%@)" = "已注册的设备（%@）";
 "Registered Devices (%d)" = "已注册设备（%d）";
 "Registered Port" = "已注册端口";
 "Registering device…" = "正在注册设备…";
@@ -1497,6 +1547,7 @@
 "Schedule Expiration Warning" = "安排到期提醒";
 "Scroll to Bottom" = "滚动到底部";
 "Seal" = "封存";
+"Sealed Files (%@)" = "封签文件（%@）";
 "Sealed Files (%d)" = "已封存文件（%d）";
 "Search" = "搜索";
 "Search App Groups" = "搜索 App 群组";
@@ -1505,6 +1556,7 @@
 "Search Devices" = "搜索设备";
 "Search FAQ" = "搜索常见问题";
 "Search Profiles" = "搜索描述文件";
+"Search entitlements..." = "搜索权限……";
 "Search files" = "搜索文件";
 "Search files & folders" = "搜索文件和文件夹";
 "Search keys" = "搜索密钥";
@@ -1520,6 +1572,7 @@
 "Secure WebDAV" = "安全 WebDAV";
 "Secure WebSocket Connection" = "安全 WebSocket 连接";
 "See All" = "查看全部";
+"Segments (%@)" = "段（%@）";
 "Segments (%d)" = "分段（%d）";
 "Select" = "选择";
 "Select All" = "全选";
@@ -1576,6 +1629,7 @@
 "Show Hidden" = "显示隐藏项";
 "Show WireGuard Settings" = "显示 WireGuard 设置";
 "Side Team" = "Side 团队";
+"SideJITServer" = "SideJITServer";
 "SideJITServer Detected" = "检测到 SideJITServer";
 "SideJITServer attaches Apple's debugserver service on macOS to running apps on iOS 17+ over local Wi-Fi or USB." = "SideJITServer 可在 iOS 17 及以上版本通过本地 Wi-Fi 或 USB，使用 macOS 上的 Apple debugserver 服务附加到运行中的应用并启用 JIT。";
 "SideJITServer is unable to connect to your iDevice. Please make sure you have paired your iDevice by running 'SideJITServer -y', or try refreshing SideJITServer from Settings." = "SideJITServer 无法连接到你的 iOS 设备。请确认已运行“SideJITServer -y”完成配对，或在设置中重新检测 SideJITServer。";
@@ -1583,6 +1637,7 @@
 "SideSign Config" = "SideSign 配置";
 "SideSign JSON configuration saved successfully!" = "SideSign JSON 配置保存成功！";
 "SideSign Verbose Logging" = "SideSign 详细日志";
+"SideStore" = "SideStore";
 "SideStore Beta Feedback" = "SideStore 测试版反馈";
 "SideStore Expired" = "SideStore 已过期";
 "SideStore Expiring Extremely Soon" = "SideStore 即将立即过期";
@@ -1633,12 +1688,15 @@
 "Sign in with your Apple ID to get started." = "请登录 Apple ID 以开始使用。";
 "Signature & Public Key Details" = "签名及公钥详情";
 "Signature Algorithm" = "签名算法";
+"Signatures & Certificates (%@)" = "签名与证书（%@）";
 "Signatures & Certificates (%d)" = "签名与证书（%d）";
 "Signed HMAC token dynamically calculated by ADI engine per request" = "ADI 引擎按请求动态计算的 HMAC 签名令牌";
 "Signed in" = "已登录";
 "Signed out of Apple ID. Reset adi.pb and header configs to defaults." = "已退出 Apple ID。adi.pb 和请求头配置已恢复默认。";
 "Signed out of Apple ID. You can now sign back in with fresh provisioning." = "已退出 Apple ID。你现在可以重新登录以获取新的设备验证信息。";
+"Signer: %@" = "签名者：%@";
 "Signing Rules" = "签名规则";
+"Signing Rules (%@)" = "签名规则（%@）";
 "Signing Rules (%d)" = "签名规则（%d）";
 "Signing certificate & device registration pending" = "尚需配置签名证书并注册设备";
 "Signing certificate mismatch detected." = "检测到签名证书不匹配。";
@@ -1703,11 +1761,14 @@
 "TCP Services (%d)" = "TCP 服务（%d）";
 "TECHY THINGS" = "技术工具";
 "TOP SHELF OPTIONS" = "Top Shelf 选项";
+"TXT Record (%@)" = "TXT 记录（%@）";
 "TXT Record (%d)" = "TXT 记录（%d）";
 "Tap Start to advertise this device on the local network." = "轻点“开始”以在本地网络广播此设备。";
 "Tap a permission to learn more." = "轻点某项权限以了解详情。";
 "Tap to view progress." = "轻点查看进度。";
 "Tap to view source errors." = "轻点查看软件源错误。";
+"Tap toggle to view %@ Info.plist" = "点按开关查看 %@ 的 Info.plist";
+"Tap toggle to view %@ profile" = "点按开关查看 %@ 描述文件";
 "Target bundle binary certificate" = "目标应用包二进制文件的证书";
 "Target signing certificate" = "目标签名证书";
 "Team 1" = "团队 1";
@@ -1791,11 +1852,13 @@
 "This certificate type requires a paid Apple Developer account." = "此类证书需要付费 Apple 开发者账户。";
 "This device is running iOS %@, but %@" = "此设备运行 iOS %@，但 %@";
 "This item will be permanently removed." = "此项目将被永久移除。";
+"This provisioning profile contains %@ developer certificate(s), but none match any signing certificates in SideStore.\n\nContinuing means this profile will not be usable for signing apps until a matching signing certificate with private key is imported." = "此描述文件包含 %@ 张开发者证书，但没有一张与 SideStore 中的签名证书匹配。\n\n继续后，此描述文件将无法用于签名 App，直到导入带私钥的匹配签名证书。";
 "This reinstallation registers the new signature with the OS and will terminate SideStore. You can reopen SideStore immediately once reinstallation is completed." = "重新安装会向系统注册新的签名，并导致 SideStore 退出。完成后可以立即重新打开。";
 "This version of “%@” requires additional permissions." = "“%@”的此版本需要额外权限。";
 "This will also erase any backup data for this app." = "这也会删除此应用的所有备份数据。";
 "This will clear the locally stored private key of this certificate.\n\nName: %@\nS/N: %@" = "这将删除本地保存的证书私钥。\n\n名称：%@\n序列号：%@";
 "This will delete all stored pairing files (both **Lockdown** and **Remote Pairing**). You will need to re-pair or re-import a pairing file and restart SideStore." = "这将删除所有已保存的配对文件（包括 **Lockdown** 和**远程配对**）。之后需要重新配对或重新导入配对文件，并重启 SideStore。";
+"This will permanently delete all %@ provisioning profile(s) for team '%@' on Apple's developer portal. SideStore will automatically generate fresh profiles on next app install or refresh." = "这会永久删除 Apple 开发者门户上团队“%@”的全部 %@ 个描述文件。下次安装或刷新 App 时，SideStore 会自动生成新的描述文件。";
 "This will permanently delete all %d provisioning profile(s) for team '%@' on Apple's developer portal. SideStore will automatically generate fresh profiles on next app install or refresh." = "这将从 Apple 开发者平台永久删除全部 %d 份描述文件（所属团队：“%@”）。SideStore 将在下次安装或刷新应用时自动生成新描述文件。";
 "This will remove all temporary files as well as backups for uninstalled apps." = "这将删除所有临时文件及已卸载应用的备份。";
 "This will remove “%@” from SideStore and erase any backup data for this app." = "这将从 SideStore 移除“%@”并删除该应用的所有备份数据。";
@@ -1835,6 +1898,7 @@
 "Type Name" = "类型名称";
 "Type Name: " = "类型名称：";
 "Type: " = "类型：";
+"Type: %@" = "类型：%@";
 "UDID is a 25-character or 40-character unique device identifier." = "UDID 是由 25 或 40 个字符组成的唯一设备标识符。";
 "UDP Services (%d)" = "UDP 服务（%d）";
 "UI Designer" = "界面设计器";
@@ -1867,6 +1931,7 @@
 "Unsupported Updates Available" = "有不兼容的更新";
 "Unsupported iOS" = "不支持的 iOS";
 "Unsupported iOS Version" = "不支持的 iOS 版本";
+"Unsupported on %@" = "在 %@ 上不受支持";
 "Unverified / Missing" = "未验证／缺失";
 "Update" = "更新";
 "Update %@" = "更新 %@";
@@ -1879,6 +1944,7 @@
 "Upload Custom App Icon" = "上传自定义应用图标";
 "Upload via Web" = "通过网页上传";
 "Use 'Restore Backup' option to restore data from this imported backup" = "使用“恢复备份”选项还原此导入备份中的数据";
+"Use Default (%@ ms)" = "使用默认值（%@ ms）";
 "Use Default (%d ms)" = "使用默认值（%d 毫秒）";
 "Use Local VPN" = "使用本地 VPN";
 "Use sheet instead of dialog" = "使用弹出面板代替对话框";
@@ -1920,6 +1986,7 @@
 "View Error" = "查看错误";
 "View Error Log" = "查看错误日志";
 "View Full Mach-O Dump" = "查看完整 Mach-O 转储";
+"View Info.plist (%@ keys)" = "查看 Info.plist（%@ 个键）";
 "View Info.plist (%d keys)" = "查看 Info.plist（%d 个键）";
 "View Mode" = "查看模式";
 "View More Details" = "查看更多详情";
@@ -1927,6 +1994,7 @@
 "View Raw XML" = "查看原始 XML";
 "View Recommended Sources" = "查看推荐软件源";
 "View Refresh Attempts" = "查看刷新记录";
+"Vision Pro" = "Vision Pro";
 "Visualization Mode" = "可视化模式";
 "WARNING: Outdated anisette server" = "警告：Anisette 服务器版本过旧";
 "WIDGET OPTIONS" = "小组件选项";
@@ -1974,9 +2042,11 @@
 "Wrap: Off" = "换行：关闭";
 "Wrap: On" = "换行：开启";
 "X.509 Fields" = "X.509 字段";
+"XML" = "XML";
 "Xcode (Team Profile)" = "Xcode（团队描述文件）";
 "Xcode Managed" = "由 Xcode 管理";
 "Xcode Version" = "Xcode 版本";
+"YES" = "是";
 "Yes" = "是";
 "Yes (Xcode Cloud)" = "是（Xcode Cloud）";
 "Yesterday" = "昨天";
@@ -2010,10 +2080,15 @@
 "day" = "天";
 "days" = "天";
 "duplicate versions" = "重复版本";
+"e.g. CFBundleURLTypes" = "例如 CFBundleURLTypes";
 "e.g. UTC, EDT" = "例如 UTC、EDT";
+"e.g. com.apple.security.application-groups" = "例如 com.apple.security.application-groups";
+"https://..." = "https://...";
 "iOS %@ or earlier" = "iOS %@ 或更早版本";
 "iOS %@ or later" = "iOS %@ 或更高版本";
 "iOS Version Check" = "iOS 版本检查";
+"iPad" = "iPad";
+"iPhone" = "iPhone";
 "ms" = "毫秒";
 "none are available" = "没有可用项";
 "offset: %@  size: %@" = "偏移：%@，大小：%@";
