@@ -1,4 +1,4 @@
-/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,037 entries). */
+/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,039 entries). */
 
 "#%d" = "第 %d 项";
 "%1$@ (%2$@)" = "%1$@（%2$@）";
@@ -1696,6 +1696,7 @@
 "Switch" = "切换";
 "Switch to %@" = "切换为 %@";
 "Switching to App Bundle prioritizes storage efficiency by transferring the app bundle directly without packaging a temporary IPA, but transfer speeds will be noticeably slower." = "切换到应用包模式可直接传输应用包，节省存储空间，无需打包临时 IPA；但传输速度会明显降低。";
+"Switching to Resigned IPA prioritizes install speed (~40% faster) by packaging an uncompressed IPA for fast transfer, but temporarily uses additional disk space during packaging." = "切换到重签 IPA 会优先考虑安装速度（快约 40%）：它会打包一份未压缩的 IPA 以便快速传输，但打包期间会临时占用额外的磁盘空间。";
 "Sync App IDs" = "同步 App ID";
 "System Generated" = "系统生成";
 "System Generated Device UUID" = "系统生成的设备 UUID";
@@ -2000,6 +2001,7 @@
 "Your pledge is no longer active. Please renew it to continue using %@ normally." = "你的赞助承诺已失效。请续订，以继续正常使用 %@。";
 "Your saved preference is **%@**, but the provided pairing file is **%@**.\n\nDo you want to switch and accept **%@** as your current protocol?" = "你保存的首选协议是 **%@**，但提供的配对文件使用 **%@**。\n\n是否切换并使用 **%@** 作为当前协议？";
 "Your saved preference is **%@**, but the provided pairing file is **%@**.\n\nDo you want to switch and accept **%@** as your preferred protocol, or load it without changing your preference?" = "你保存的首选协议是 **%@**，但提供的配对文件使用 **%@**。\n\n要将首选协议切换为 **%@**，还是仅加载文件而不更改首选设置？";
+"^[%@ app](inflect: true)" = "^[%@ 个应用](inflect: true)";
 "all apps downloaded from it." = "从此软件源下载的所有应用。";
 "an app in source “%@”" = "软件源“%@”中的某个应用";
 "app extension" = "应用扩展";
