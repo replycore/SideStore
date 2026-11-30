@@ -1,0 +1,5 @@
+/* InfoPlist.strings (zh-Hans) */
+
+"NSLocalNetworkUsageDescription" = "SideStore 可以使用本地网络访问来发现你网络上的 Bonjour（mDNS）服务。此权限不是核心功能所必需的。";
+"NSLocationWhenInUseUsageDescription" = "SideStore 使用位置更新来保持后台操作运行。";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "SideStore 使用位置更新来保持后台操作运行。";
