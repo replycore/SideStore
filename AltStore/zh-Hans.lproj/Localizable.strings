@@ -1,4 +1,4 @@
-/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,114 entries). */
+/* Localizable.strings (zh-Hans) — generated from the SideStore zh-Hans translation table (2,115 entries). */
 
 "#%d" = "第 %d 项";
 "%1$@ (%2$@)" = "%1$@（%2$@）";
@@ -1809,6 +1809,7 @@
 "The downloaded version of %@ does not match the build number specified by the source.\nExpected version: %@\nFound version: %@" = "下载的 %@ 版本与软件源指定的构建号不同。\n预期版本：%@\n实际版本：%@";
 "The downloaded version of %@ does not match the version specified by the source.\nExpected version: %@\nFound version: %@" = "下载的 %@ 版本与软件源指定的版本不同。\n预期版本：%@\n实际版本：%@";
 "The file size of %@ (%@) does not match the size specified by the source (%@)." = "%@ 的文件大小（%@）与软件源指定大小（%@）不一致。";
+"The following action(s) from sign-in are required to complete account setup:\n\n%@" = "完成账户设置前，需要先处理以下登录事项：\n\n%@";
 "The following apps have been flagged:" = "以下应用已被标记：";
 "The identifier of the source “%@” has changed." = "软件源“%@”的标识符已更改。";
 "The input does not contain a valid private key." = "输入内容不包含有效私钥。";
