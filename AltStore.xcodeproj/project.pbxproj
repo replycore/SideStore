@@ -507,7 +507,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "INFO_PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nCONFIG_BRANCH=$(git -C \"${SRCROOT}\" rev-parse --abbrev-ref HEAD)\nif [ \"${CONFIG_BRANCH}\" = \"HEAD\" ]; then CONFIG_BRANCH=${GITHUB_REF_NAME:-$CONFIG_BRANCH}; fi\nCONFIG_COMMIT=$(git -C \"${SRCROOT}\" log -1 --format=%h)\nSSVersionInfo=\"${CONFIGURATION} (${CONFIG_BRANCH}/${CONFIG_COMMIT})\"\n/usr/libexec/PlistBuddy -c \"Delete :SSVersionInfo\" \"${INFO_PLIST}\" 2>/dev/null; /usr/libexec/PlistBuddy -c \"Add :SSVersionInfo string ${SSVersionInfo}\" \"${INFO_PLIST}\"\n";
+			shellScript = "INFO_PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nCONFIG_COMMIT=$(git -C \"${SRCROOT}\" log -1 --format=%h)\nSSVersionInfo=\"${CONFIGURATION} (${CONFIG_COMMIT})\"\n/usr/libexec/PlistBuddy -c \"Delete :SSVersionInfo\" \"${INFO_PLIST}\" 2>/dev/null; /usr/libexec/PlistBuddy -c \"Add :SSVersionInfo string ${SSVersionInfo}\" \"${INFO_PLIST}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
