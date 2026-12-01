@@ -367,7 +367,10 @@ private extension MyAppsViewController
     {
         let dynamicDataSource = DynamicCollectionViewDataSource<InstalledApp>()
         dynamicDataSource.numberOfSectionsHandler = { 1 }
-        dynamicDataSource.numberOfItemsHandler = { _ in self.updatesDataSource.itemCount == 0 ? 1 : 0 }
+        // Ann's fork: the "No Updates Available" banner is gone for
+        // good — with no updates this section is simply empty and
+        // takes no space (its insets below are zeroed to match).
+        dynamicDataSource.numberOfItemsHandler = { _ in 0 }
         dynamicDataSource.cellIdentifierHandler = { _ in "NoUpdatesCell" }
         dynamicDataSource.dynamicCellConfigurationHandler = { (cell, indexPath) in
             let cell = cell as! NoUpdatesCollectionViewCell
@@ -694,11 +697,8 @@ private extension MyAppsViewController
         // Reloading collection view when not visible can mess with cell margins.
         guard self.isViewLoaded && self.view.window != nil else { return }
         
-        if !self.isCheckingForUpdates && !self.isRefreshingAllApps
-        {
-            let indexPath = IndexPath(row: 0, section: Section.noUpdates.rawValue)
-            self.collectionView.reconfigureItems(at: [indexPath])
-        }
+        // Ann's fork: this used to reconfigure the "No Updates
+        // Available" cell, which no longer exists.
     }
     
     func updateUnsupportedUpdates()
@@ -2531,7 +2531,7 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         let section = Section.allCases[section]
         switch section
         {
-        case .noUpdates where self.updatesDataSource.itemCount != 0: return .zero
+        case .noUpdates: return .zero
         case .updates where self.updatesDataSource.itemCount == 0: return .zero
         default: return UIEdgeInsets(top: 12, left: 0, bottom: 20, right: 0)
         }
@@ -2804,19 +2804,11 @@ extension MyAppsViewController: NSFetchedResultsControllerDelegate
                 let previousUpdateCount = self.collectionView.numberOfItems(inSection: Section.updates.rawValue)
                 let updateCount = Int(self.updatesDataSource.itemCount)
                 
-                if previousUpdateCount == 0 && updateCount > 0
+                if previousUpdateCount > 0 && updateCount == 0
                 {
-                    // Remove "No Updates Available" cell.
-                    let change = CellContentChange(type: .delete, currentIndexPath: IndexPath(item: 0, section: Section.noUpdates.rawValue), destinationIndexPath: nil)
-                    self.collectionView.add(change)
-                }
-                else if previousUpdateCount > 0 && updateCount == 0
-                {
-                    // Insert "No Updates Available" cell.
-                    let change = CellContentChange(type: .insert, currentIndexPath: nil, destinationIndexPath: IndexPath(item: 0, section: Section.noUpdates.rawValue))
-                    self.collectionView.add(change)
-                    
-                    // Update unsupported updates _before_ calling controllerDidChangeContent()
+                    // Ann's fork: no placeholder cell to insert
+                    // anymore, but unsupported updates still need
+                    // refreshing _before_ controllerDidChangeContent().
                     self.updateUnsupportedUpdates()
                 }
             
