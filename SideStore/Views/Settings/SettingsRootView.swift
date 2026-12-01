@@ -996,6 +996,19 @@ struct SettingsRootView: View
         return "iOS \(UIDevice.current.systemVersion) (\(ProcessInfo.processInfo.operatingSystemBuild))"
     }
 
+    /// The combined build's three-line version text (an LC
+    /// line, an SS line, an iOS line), seeded into defaults
+    /// by the LiveContainer hooks when the guest starts —
+    /// the same string the old settings page's hooked label
+    /// shows and copies. Absent in the standalone build,
+    /// where the two lines above are the whole footer.
+    private var combinedVersionLines: [String]?
+    {
+        guard let combined = UserDefaults.standard.string(forKey: "vaeann.combinedVersionString") else { return nil }
+        let lines = combined.components(separatedBy: "\n")
+        return lines.count == 3 ? lines : nil
+    }
+
     private var footerSection: some View
     {
         Section
@@ -1044,11 +1057,24 @@ struct SettingsRootView: View
                     {
                         VStack(spacing: 4)
                         {
-                            Text(self.appVersionText)
-                                .font(.subheadline)
-                            Text(self.iosVersionText)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if let lines = self.combinedVersionLines
+                            {
+                                Text(lines[0])
+                                    .font(.subheadline)
+                                Text(lines[1])
+                                    .font(.subheadline)
+                                Text(lines[2])
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            else
+                            {
+                                Text(self.appVersionText)
+                                    .font(.subheadline)
+                                Text(self.iosVersionText)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -1077,7 +1103,7 @@ struct SettingsRootView: View
     private func copyVersion()
     {
         #if !os(tvOS)
-        let fullText = "\(self.appVersionText)\n\(self.iosVersionText)"
+        let fullText = self.combinedVersionLines?.joined(separator: "\n") ?? "\(self.appVersionText)\n\(self.iosVersionText)"
         UIPasteboard.general.string = fullText.hasPrefix("Version ") ? String(fullText.dropFirst("Version ".count)) : fullText
         #endif
 
