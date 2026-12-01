@@ -280,3 +280,16 @@ jobs:
             "$GITHUB_SHA" \
             "$GITHUB_REPOSITORY" \
             "$UPSTREAM_CHANNEL"
+
+      # Ann's fork: her standalone build's built-in source points
+      # at apps_sidestore.json in this release, so regenerate it
+      # from the just-built IPA and upload it alongside.
+      - name: Upload vaeann source feed
+        if: steps.build_gate.outputs.should_skip != 'true'
+        run: |
+          python3 scripts/ci/generate_vaeann_feed.py \
+            --ipa SideStore.ipa \
+            --template scripts/ci/apps_sidestore.json \
+            --output apps_sidestore.json \
+            --commit "$SHORT_COMMIT"
+          gh release upload "$CHANNEL" apps_sidestore.json --clobber
