@@ -287,9 +287,16 @@ jobs:
       - name: Upload vaeann source feed
         if: steps.build_gate.outputs.should_skip != 'true'
         run: |
+          # Fetch the currently published feed first: the generator
+          # carries its stable / alpha channels over, so a promotion
+          # is never wiped out by a nightly regeneration.
+          mkdir -p .prev-feed
+          gh release download "$CHANNEL" \
+            --pattern apps_sidestore.json --dir .prev-feed || true
           python3 scripts/ci/generate_vaeann_feed.py \
             --ipa SideStore.ipa \
             --template scripts/ci/apps_sidestore.json \
             --output apps_sidestore.json \
-            --commit "$SHORT_COMMIT"
+            --commit "$SHORT_COMMIT" \
+            --previous .prev-feed/apps_sidestore.json
           gh release upload "$CHANNEL" apps_sidestore.json --clobber
