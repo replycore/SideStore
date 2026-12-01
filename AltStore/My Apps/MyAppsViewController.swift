@@ -89,7 +89,16 @@ class MyAppsViewController: UICollectionViewController
     override func viewDidLoad()
     {
         super.viewDidLoad()
-        
+
+        // Ann's fork: this page and its tab are just called 「应用」.
+        // The translator module renders the storyboard's "My Apps"
+        // as 「我的应用」; she wants the shorter name. Setting both
+        // titles literally here wins over the storyboard, and the
+        // module only replaces known English strings, so the
+        // literal Chinese passes through untouched.
+        self.navigationItem.title = "应用"
+        self.tabBarItem.title = "应用"
+
         // Allows us to intercept delegate callbacks.
         self.updatesDataSource.fetchedResultsController.delegate = self
         self.activeAppsDataSource.fetchedResultsController.delegate = self
@@ -251,7 +260,9 @@ class MyAppsViewController: UICollectionViewController
             
             self.statusDotView?.removeFromSuperview()
             
-            let titleText = NSLocalizedString("My Apps", comment: "")
+            // Measure the title actually on screen (「应用」 in
+            // Ann's fork) so the status dot hugs the text.
+            let titleText = self.navigationItem.title ?? ""
             let font = UIFont.systemFont(ofSize: 34, weight: .bold)
             let textWidth = titleText.size(withAttributes: [.font: font]).width
             let leftMargin: CGFloat = 20
