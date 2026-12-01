@@ -61,6 +61,12 @@ final class ResignAltStoreViewController: UIViewController
             NSLocalizedString("Resign Now", comment: "")
         self.reinstallButton.setTitle(buttonTitle, for: .normal)
         self.reinstallButton.fontSize = 15
+        // The storyboard tints this button with the settings highlight color (a
+        // pale gray). PillButton fills itself with its tint color and always
+        // draws its title in white, so the title was nearly invisible — and so
+        // was the progress fill, which uses the same tint. Use the app theme
+        // color instead; both states stay readable and follow the user's theme.
+        self.reinstallButton.tintColor = .altPrimary
         
         let header = NSLocalizedString("Signing certificate mismatch detected.", comment: "")
         let paragraph1 = NSLocalizedString("To ensure you can continue using SideStore, \nthe app must be reinstalled now using the new certificate. Otherwise, you will be unable to refresh or open SideStore once the old certificate expires.", comment: "")
@@ -115,6 +121,13 @@ final class ResignAltStoreViewController: UIViewController
         
         self.placeholderView.stackView.setCustomSpacing(20, after: self.placeholderView.detailTextLabel)
         self.placeholderView.stackView.setCustomSpacing(15, after: separator)
+
+        // PlaceholderView centers its stack vertically. On this page the image
+        // and title are hidden, so the lone text block floated mid-screen with
+        // a large blank area above it. Anchor the stack to the top instead;
+        // the stack's centering constraint is only priority 750, so this
+        // required constraint takes precedence.
+        self.placeholderView.stackView.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor, constant: 20).isActive = true
     }
 }
 
