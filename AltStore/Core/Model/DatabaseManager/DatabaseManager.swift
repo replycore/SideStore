@@ -329,7 +329,8 @@ public class DatabaseManager: @unchecked Sendable
                 {
                     let liveContainerSource = Source(context: context)
                     liveContainerSource.name = "LiveContainer"
-                    liveContainerSource.identifier = liveContainerSourceID
+                    // setSourceURL derives and assigns the
+                    // identifier itself (it is private(set)).
                     try! liveContainerSource.setSourceURL(liveContainerFeedURL)
                 }
             }
