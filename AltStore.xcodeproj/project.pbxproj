@@ -355,6 +355,7 @@
 				BFD247682284B9A500981D42 /* Resources */,
 				BF088D2B2501A087008082D9 /* Embed Frameworks */,
 				BF98917B250AABF4002ACF50 /* Embed Foundation Extensions */,
+				C0DEC0DE2026120100000001 /* Stamp SSVersionInfo */,
 			);
 			buildRules = (
 			);
@@ -488,6 +489,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "#!/bin/sh\n\necho \"Build directory: $BUILD_DIR\"\necho \"Configuration build directory: $CONFIGURATION_BUILD_DIR\"\n\n# diagnostics\n# echo \">>>>>>>>> Xcode-Derived-Data <<<<<<<<<<\"\n# find \"$BUILD_DIR\" -maxdepth 7 -exec ls -ld {} +  || true  # List contents if directory exists    \n# # ls -la ~/Library/Developer/Xcode/DerivedData || true  # List contents if directory exists    \n# echo \"\"\n\n# diagnostics\n# exit 0\n\n# Define the path to your Makefile\nMAKEFILE_PATH=\"${PROJECT_DIR}/\"\n\n# Navigate to the directory containing the Makefile\ncd \"$MAKEFILE_PATH\" || exit 1\n\n# Run the make target 'ipa-sidebackup'\nmake -B clean-sidebackup copy-sidebackup ipa-sidebackup\n\n# Ensure that the ipa-sidebackup process finishes before continuing\nif [ $? -ne 0 ]; then\n    echo \"Error: ipa-sidebackup failed\"\n    exit 1\nelse\n    echo \"ipa-sidebackup completed successfully\"\nfi\n# Type a script or drag a script file from your workspace to insert its path.\n";
+		};
+		C0DEC0DE2026120100000001 /* Stamp SSVersionInfo */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Stamp SSVersionInfo";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "INFO_PLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\nCONFIG_BRANCH=$(git -C \"${SRCROOT}\" rev-parse --abbrev-ref HEAD)\nif [ \"${CONFIG_BRANCH}\" = \"HEAD\" ]; then CONFIG_BRANCH=${GITHUB_REF_NAME:-$CONFIG_BRANCH}; fi\nCONFIG_COMMIT=$(git -C \"${SRCROOT}\" log -1 --format=%h)\nSSVersionInfo=\"${CONFIGURATION} (${CONFIG_BRANCH}/${CONFIG_COMMIT})\"\n/usr/libexec/PlistBuddy -c \"Delete :SSVersionInfo\" \"${INFO_PLIST}\" 2>/dev/null; /usr/libexec/PlistBuddy -c \"Add :SSVersionInfo string ${SSVersionInfo}\" \"${INFO_PLIST}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
