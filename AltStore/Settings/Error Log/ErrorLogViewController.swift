@@ -39,12 +39,15 @@ final class ErrorLogViewController: UITableViewController
     {
         super.viewDidLoad()
 
-        // Ann's fork: grouped background + one card per entry
-        // (the cell supplies the card background) instead of a
-        // plain white page, and a large title like the rest of
-        // the redesigned settings pages.
-        self.tableView.backgroundColor = .systemGroupedBackground
-        self.tableView.separatorStyle = .none
+        // Ann's fork (2026-12-01): the card redesign was
+        // reverted the same day — plain rows again — but the
+        // page keeps its large title, and its background is
+        // the plain system background (pure white in light
+        // mode, matching the navigation bar) instead of the
+        // grouped grey. The forced .lightContent status bar
+        // also stays out: on the light bar it made the status
+        // bar invisible in light mode.
+        self.tableView.backgroundColor = .systemBackground
         self.navigationItem.largeTitleDisplayMode = .always
 
         self.tableView.dataSource = self.dataSource
@@ -78,7 +81,7 @@ final class ErrorLogViewController: UITableViewController
 
         self.navigationController?.navigationBar.prefersLargeTitles = false
     }
-    
+
     
 //    func adjustRightBarButtonWidth() {
 //        // Access the current rightBarButtonItems

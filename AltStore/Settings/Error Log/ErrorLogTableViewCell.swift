@@ -31,22 +31,7 @@ final class ErrorLogTableViewCell: UITableViewCell
     @IBOutlet var menuButton: UIButton!
     
     private var didLayoutSubviews = false
-
-    override func awakeFromNib()
-    {
-        super.awakeFromNib()
-
-        // Ann's fork: every log entry is its own rounded card
-        // (vertical insets open a gap to the neighbouring
-        // cards) instead of all entries sharing one big card
-        // per day. The color follows light/dark mode.
-        var backgroundConfiguration = UIBackgroundConfiguration.listGroupedCell()
-        backgroundConfiguration.backgroundColor = .secondarySystemGroupedBackground
-        backgroundConfiguration.cornerRadius = 12
-        backgroundConfiguration.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0)
-        self.backgroundConfiguration = backgroundConfiguration
-    }
-
+    
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView?
     {
         let moreButtonFrame = self.convert(self.errorDescriptionTextView.moreButton.frame, from: self.errorDescriptionTextView)
