@@ -205,6 +205,25 @@ class MyAppsViewController: UICollectionViewController
             self.pendingImportURL = nil
             self.presentImportDialog(for: pendingURL)
         }
+
+        self.autoCheckForUpdatesIfNeeded()
+    }
+
+    private static let lastUpdateCheckKey = "vaeann.lastUpdateCheckDate"
+
+    /// Ann's fork: opening this page checks for updates on its
+    /// own, at most once per hour. Every check (automatic or
+    /// pull-to-refresh) stamps the time in performCheckForUpdates,
+    /// so a manual check also resets the hour. Pull-to-refresh
+    /// itself is never throttled.
+    private func autoCheckForUpdatesIfNeeded()
+    {
+        if let last = UserDefaults.standard.object(forKey: Self.lastUpdateCheckKey) as? Date,
+           Date().timeIntervalSince(last) < 3600
+        {
+            return
+        }
+        self.performCheckForUpdates()
     }
     
     override func viewWillDisappear(_ animated: Bool)
@@ -1832,7 +1851,11 @@ private extension MyAppsViewController
     {
         guard !self.isCheckingForUpdates else { return }
         self.isCheckingForUpdates = true
-        
+
+        // Stamp every check so the automatic one stays throttled
+        // to once per hour (see autoCheckForUpdatesIfNeeded).
+        UserDefaults.standard.set(Date(), forKey: Self.lastUpdateCheckKey)
+
         Task.detached {
             do
             {
