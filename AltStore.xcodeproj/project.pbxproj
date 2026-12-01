@@ -114,7 +114,7 @@
 				Resources/ReleaseEntitlements.plist,
 			);
 			platformFiltersByRelativePath = {
-				Authentication/Authentication.storyboard = (
+				Authentication/Base.lproj/Authentication.storyboard = (
 					ios,
 				);
 				Authentication/tvOS/Authentication.storyboard = (
@@ -144,10 +144,10 @@
 				News/tvOS/NewsCollectionViewCell.xib = (
 					tvos,
 				);
-				Settings/AboutPatreonHeaderView.xib = (
+				Settings/Base.lproj/AboutPatreonHeaderView.xib = (
 					ios,
 				);
-				Settings/Settings.storyboard = (
+				Settings/Base.lproj/Settings.storyboard = (
 					ios,
 				);
 				Settings/SettingsHeaderFooterView.xib = (
@@ -168,16 +168,16 @@
 				Sources/Components/tvOS/SourceHeaderView.xib = (
 					tvos,
 				);
-				Sources/Sources.storyboard = (
+				Sources/Base.lproj/Sources.storyboard = (
 					ios,
 				);
 				Sources/tvOS/Sources.storyboard = (
 					tvos,
 				);
-				iOS/LaunchScreen.storyboard = (
+				iOS/Base.lproj/LaunchScreen.storyboard = (
 					ios,
 				);
-				iOS/Main.storyboard = (
+				iOS/Base.lproj/Main.storyboard = (
 					ios,
 				);
 				tvOS/Main.storyboard = (
