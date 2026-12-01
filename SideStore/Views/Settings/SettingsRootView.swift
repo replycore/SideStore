@@ -515,7 +515,7 @@ struct SettingsRootView: View
 
             Section
             {
-                Button(role: .destructive)
+                SwiftUI.Button(role: .destructive)
                 {
                     self.coordinator.signOut()
                 } label: {
@@ -528,7 +528,7 @@ struct SettingsRootView: View
         {
             Section
             {
-                Button
+                SwiftUI.Button
                 {
                     self.coordinator.signIn()
                 } label: {
@@ -577,7 +577,7 @@ struct SettingsRootView: View
             }
 
         case .actionRequired(let certMissing, let deviceUnregistered):
-            Button
+            SwiftUI.Button
             {
                 self.coordinator.resolvePendingAccountActions()
             } label: {
@@ -664,7 +664,7 @@ struct SettingsRootView: View
             Toggle(NSLocalizedString("Disable Idle Timeout", comment: ""), isOn: self.$isIdleTimeoutDisableEnabled)
 
             #if !os(tvOS)
-            Button
+            SwiftUI.Button
             {
                 self.coordinator.addRefreshAppsShortcut()
             } label: {
@@ -732,7 +732,7 @@ struct SettingsRootView: View
                 Text(NSLocalizedString("Storage Explorer", comment: ""))
             }
 
-            Button
+            SwiftUI.Button
             {
                 self.coordinator.clearCache()
             } label: {
@@ -780,7 +780,7 @@ struct SettingsRootView: View
 
     private func creditRow(role: String, name: String, action: @escaping () -> Void) -> some View
     {
-        Button(action: action)
+        SwiftUI.Button(action: action)
         {
             HStack
             {
@@ -808,7 +808,7 @@ struct SettingsRootView: View
                 Menu
                 {
                     ForEach(self.betaTrackOptions, id: \.self) { channel in
-                        Button
+                        SwiftUI.Button
                         {
                             self.betaUpdatesTrack = channel
                         } label: {
@@ -853,7 +853,7 @@ struct SettingsRootView: View
     {
         Section
         {
-            Button
+            SwiftUI.Button
             {
                 self.coordinator.sendFeedback()
             } label: {
@@ -1019,7 +1019,7 @@ struct SettingsRootView: View
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
-                Button
+                SwiftUI.Button
                 {
                     self.copyVersion()
                 } label: {
@@ -1056,7 +1056,7 @@ struct SettingsRootView: View
 
     private func socialButton(imageName: String, action: @escaping () -> Void) -> some View
     {
-        Button(action: action)
+        SwiftUI.Button(action: action)
         {
             Image(imageName)
                 .resizable()
