@@ -29,18 +29,30 @@ import SideSign
 
 /// Hosts a view controller that lives in a storyboard (and has no other
 /// home) so it can be pushed from SwiftUI navigation.
-private struct StoryboardViewController: UIViewControllerRepresentable
+extension SettingsRootView
 {
-    let storyboardName: String
-    let identifier: String
-
-    func makeUIViewController(context: Context) -> UIViewController
+    /// A row that pushes a storyboard page, drawn like a
+    /// NavigationLink (label + disclosure chevron) but
+    /// pushed with UIKit through the coordinator — see
+    /// SettingsRootCoordinator.pushStoryboard for why a
+    /// real NavigationLink loses the page's title.
+    private func storyboardRow(title: String, storyboardName: String, identifier: String) -> some View
     {
-        return UIStoryboard(name: self.storyboardName, bundle: nil)
-            .instantiateViewController(withIdentifier: self.identifier)
+        SwiftUI.Button
+        {
+            self.coordinator.pushStoryboard(storyboardName, identifier: identifier)
+        } label: {
+            HStack
+            {
+                Text(title)
+                    .foregroundStyle(.primary)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
     }
-
-    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 // MARK: - Coordinator
@@ -318,6 +330,24 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
 
     /// Mirrors the legacy page's folder navigation: each folder opens as
     /// its own hosted page pushed onto the same navigation stack.
+    /// Pushes a storyboard page with UIKit, the way the
+    /// old settings page's segues did. A SwiftUI
+    /// NavigationLink would host the controller inside a
+    /// hosting controller instead, and the navigation bar
+    /// then answers to the host — the pushed page's own
+    /// title and bar buttons, which live on its
+    /// navigationItem in the storyboard, never show
+    /// (Ann 2026-12-01: the error log had no title when
+    /// entered from the new page, but did from the old).
+    func pushStoryboard(_ storyboardName: String, identifier: String)
+    {
+        guard let navigationController = self.host?.navigationController else { return }
+
+        let viewController = UIStoryboard(name: storyboardName, bundle: nil)
+            .instantiateViewController(withIdentifier: identifier)
+        navigationController.pushViewController(viewController, animated: true)
+    }
+
     func pushStorageExplorerFolder(_ targetURL: URL)
     {
         guard let navigationController = self.host?.navigationController else { return }
@@ -629,12 +659,7 @@ struct SettingsRootView: View
     {
         Section
         {
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Settings", identifier: "patreonViewController")
-            } label: {
-                Text(NSLocalizedString("Support the team", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("Support the team", comment: ""), storyboardName: "Settings", identifier: "patreonViewController")
         } header: {
             Text(NSLocalizedString("SUPPORT US", comment: ""))
         } footer: {
@@ -648,12 +673,7 @@ struct SettingsRootView: View
     {
         Section
         {
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Settings", identifier: "altAppIconsViewController")
-            } label: {
-                Text(NSLocalizedString("Change App Icon", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("Change App Icon", comment: ""), storyboardName: "Settings", identifier: "altAppIconsViewController")
         } header: {
             Text(NSLocalizedString("DISPLAY", comment: ""))
         } footer: {
@@ -697,12 +717,7 @@ struct SettingsRootView: View
     {
         Section
         {
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Authentication", identifier: "instructionsViewController")
-            } label: {
-                Text(NSLocalizedString("How it works", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("How it works", comment: ""), storyboardName: "Authentication", identifier: "instructionsViewController")
         }
     }
 
@@ -719,12 +734,7 @@ struct SettingsRootView: View
                 Text(NSLocalizedString("Health Check", comment: ""))
             }
 
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Settings", identifier: "errorLogViewController")
-            } label: {
-                Text(NSLocalizedString("View Error Log", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("View Error Log", comment: ""), storyboardName: "Settings", identifier: "errorLogViewController")
 
             NavigationLink
             {
@@ -774,12 +784,7 @@ struct SettingsRootView: View
                 self.coordinator.openTwitter(username: "lit_ritt")
             }
 
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Settings", identifier: "licensesViewController")
-            } label: {
-                Text(NSLocalizedString("Licenses", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("Licenses", comment: ""), storyboardName: "Settings", identifier: "licensesViewController")
         } header: {
             Text(NSLocalizedString("CREDITS", comment: ""))
         }
@@ -868,12 +873,7 @@ struct SettingsRootView: View
                     .foregroundStyle(.primary)
             }
 
-            NavigationLink
-            {
-                StoryboardViewController(storyboardName: "Settings", identifier: "refreshAttemptsViewController")
-            } label: {
-                Text(NSLocalizedString("View Refresh Attempts", comment: ""))
-            }
+            self.storyboardRow(title: NSLocalizedString("View Refresh Attempts", comment: ""), storyboardName: "Settings", identifier: "refreshAttemptsViewController")
 
             NavigationLink
             {
