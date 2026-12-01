@@ -52,6 +52,28 @@ extension SettingsRootView
                     .foregroundStyle(.tertiary)
             }
         }
+        // Button rows in a List otherwise take the app's purple
+        // tint for their label; pin the tint to the default
+        // label color so these rows read as plain entries.
+        .tint(.primary)
+    }
+}
+
+/// Reduces the gap above a List section (iOS 17+). A no-op on
+/// older systems, where the default section spacing stays.
+private struct CompactSectionSpacing: ViewModifier
+{
+    @ViewBuilder
+    func body(content: Content) -> some View
+    {
+        if #available(iOS 17, *)
+        {
+            content.listSectionSpacing(8)
+        }
+        else
+        {
+            content
+        }
     }
 }
 
@@ -560,6 +582,7 @@ struct SettingsRootView: View
                         .frame(maxWidth: .infinity)
                 }
             }
+            .modifier(CompactSectionSpacing())
         }
         else
         {
@@ -696,8 +719,9 @@ struct SettingsRootView: View
                 self.coordinator.addRefreshAppsShortcut()
             } label: {
                 Text(NSLocalizedString("Allow Siri To Refresh Apps…", comment: ""))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
+            .tint(Color(uiColor: .systemBlue))
             #endif
 
             if self.showsDisableAppLimit
@@ -734,7 +758,11 @@ struct SettingsRootView: View
                 Text(NSLocalizedString("Health Check", comment: ""))
             }
 
-            self.storyboardRow(title: NSLocalizedString("View Error Log", comment: ""), storyboardName: "Settings", identifier: "errorLogViewController")
+            // Ann renamed this entry to just "Error Log"; the
+            // literal Chinese title is used because the
+            // translation module keys off the English source
+            // string and would render "View Error Log" again.
+            self.storyboardRow(title: "错误日志", storyboardName: "Settings", identifier: "errorLogViewController")
 
             NavigationLink
             {
@@ -754,8 +782,9 @@ struct SettingsRootView: View
                 self.coordinator.clearCache()
             } label: {
                 Text(NSLocalizedString("Clear Data Cache…", comment: ""))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
+            .tint(Color(uiColor: .systemBlue))
         } header: {
             Text(NSLocalizedString("TECHY THINGS", comment: ""))
         } footer: {
@@ -797,12 +826,13 @@ struct SettingsRootView: View
             HStack
             {
                 Text(role)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
                 Spacer()
                 Text(name)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
         }
+        .tint(Color(uiColor: .systemBlue))
     }
 
     // MARK: Beta Testing
@@ -870,8 +900,9 @@ struct SettingsRootView: View
                 self.coordinator.sendFeedback()
             } label: {
                 Text(NSLocalizedString("Send Feedback", comment: ""))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
+            .tint(Color(uiColor: .systemBlue))
 
             self.storyboardRow(title: NSLocalizedString("View Refresh Attempts", comment: ""), storyboardName: "Settings", identifier: "refreshAttemptsViewController")
 
