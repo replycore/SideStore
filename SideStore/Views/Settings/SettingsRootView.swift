@@ -465,7 +465,14 @@ struct SettingsRootView: View
         {
             self.accountSection
             self.patreonSection
-            self.displaySection
+            // Ann's fork: the DISPLAY section's only row is
+            // Change App Icon, which cannot work inside the
+            // LiveContainer combined app (it errors), so the
+            // whole section hides itself there.
+            if !Source.isCombinedBuild
+            {
+                self.displaySection
+            }
             self.appRefreshSection
             self.instructionsSection
             self.techyThingsSection

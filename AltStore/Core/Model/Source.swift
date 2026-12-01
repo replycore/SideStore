@@ -20,6 +20,16 @@ public extension Source
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
 
+    // Ann's fork: true when this copy of SideStore runs inside
+    // the LiveContainer combined app — LC's hook rewrites
+    // altStoreSourceURL to the combo feed (apps_ss_lc.json),
+    // while the standalone build keeps Ann's own SideStore
+    // feed. UI that cannot work inside the combined app
+    // (e.g. changing the app icon) checks this to hide itself.
+    static var isCombinedBuild: Bool {
+        return altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+    }
+
     static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
 
     // Ann's fork: makes the built-in source for whichever
