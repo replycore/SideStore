@@ -35,21 +35,23 @@ final class ErrorLogViewController: UITableViewController
     
     private var _exportedLogURL: URL?
     
-    #if !os(tvOS)
-    override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .lightContent
-    }
-    #endif
-    
     override func viewDidLoad()
     {
         super.viewDidLoad()
-        
+
+        // Ann's fork: grouped background + one card per entry
+        // (the cell supplies the card background) instead of a
+        // plain white page, and a large title like the rest of
+        // the redesigned settings pages.
+        self.tableView.backgroundColor = .systemGroupedBackground
+        self.tableView.separatorStyle = .none
+        self.navigationItem.largeTitleDisplayMode = .always
+
         self.tableView.dataSource = self.dataSource
         self.dataSource.contentView = self.tableView
         self.tableView.prefetchDataSource = self.dataSource
-        
-        self.exportLogButton?.activityIndicatorView.color = .white
+
+        self.exportLogButton?.activityIndicatorView.color = .label
         
         if #unavailable(iOS 15)
         {
@@ -59,6 +61,22 @@ final class ErrorLogViewController: UITableViewController
         
 //        // Adjust the width of the right bar button items
 //        adjustRightBarButtonWidth()
+    }
+
+    override func viewWillAppear(_ animated: Bool)
+    {
+        super.viewWillAppear(animated)
+
+        // Large title only while this page is on screen; the
+        // rest of the settings stack keeps its standard bar.
+        self.navigationController?.navigationBar.prefersLargeTitles = true
+    }
+
+    override func viewWillDisappear(_ animated: Bool)
+    {
+        super.viewWillDisappear(animated)
+
+        self.navigationController?.navigationBar.prefersLargeTitles = false
     }
     
     
