@@ -257,6 +257,7 @@ final class SettingsViewController: UITableViewController
         self.versionLabel.numberOfLines = 0
         self.versionLabel.lineBreakMode = .byWordWrapping
         self.versionLabel.setNeedsUpdateConstraints()
+        self.resizeTableFooterToFitVersionLabel()
         
         self.tableView.contentInset.bottom = 40
         
@@ -337,7 +338,26 @@ final class SettingsViewController: UITableViewController
 
 private extension SettingsViewController
 {
-    
+
+    // The storyboard sizes the table footer for a one-line version
+    // label, so the iOS line of the two-line version string never
+    // shows. Grow the footer to the height its content asks for.
+    private func resizeTableFooterToFitVersionLabel() {
+        guard let footerView = self.tableView.tableFooterView else { return }
+        // Lay out once at the current width so the multi-line label
+        // settles on the width it will actually get.
+        footerView.layoutIfNeeded()
+        let fittingSize = footerView.systemLayoutSizeFitting(
+            CGSize(width: footerView.bounds.width, height: 0),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel)
+        if fittingSize.height > footerView.frame.height + 0.5 {
+            footerView.frame.size.height = fittingSize.height
+            // Reassigning the footer makes the table pick up the new height.
+            self.tableView.tableFooterView = footerView
+        }
+    }
+
     private func getVersionAttributedString() -> NSAttributedString {
         let appVersion = Bundle.Info.activeBundleVersion
         let iosVersion = "iOS \(UIDevice.current.systemVersion) (\(ProcessInfo.processInfo.operatingSystemBuild))"
