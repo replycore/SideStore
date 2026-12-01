@@ -13,22 +13,25 @@ public extension Source
 {
 
     // @livecontainer
-    @objc dynamic static let altStoreSourceURL = AppConstants.Sources.sideStoreCommunitySourceURL
+    // Ann's fork: standalone builds default to her own feed;
+    // LiveContainer's hook rewrites this in the combined app.
+    @objc dynamic static let altStoreSourceURL = AppConstants.Sources.vaeannSideStoreFeedURL
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
 
     static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
 
-    // Ann's fork: only used for the combined app's built-in
-    // source (LiveContainer's hook points altStoreSourceURL at
-    // her own combined-build feed); prepareDatabase seeds it
-    // just there. The placeholder name is replaced by the
-    // feed's own name on first refresh.
-    class func makeAltStoreSource(in context: NSManagedObjectContext) -> Source
+    // Ann's fork: makes the built-in source for whichever
+    // feed altStoreSourceURL currently names — the combined
+    // feed in the combined app (LiveContainer's hook points
+    // the URL there), her own SideStore feed standalone.
+    // The placeholder name is replaced by the feed's own
+    // name on first refresh.
+    class func makeAltStoreSource(in context: NSManagedObjectContext, name: String = "LiveContainer + SideStore") -> Source
     {
         let source = Source(context: context)
-        source.name = "LiveContainer + SideStore"
+        source.name = name
         source.groupID = Source.altStoreGroupIdentifier
         source.identifier = Source.altStoreIdentifier
         try! source.setSourceURL(Source.altStoreSourceURL)

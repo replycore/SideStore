@@ -282,12 +282,18 @@ public class DatabaseManager: @unchecked Sendable
                 }
             }
 
-            // Seed the built-in source in the combined app
-            // only — there the hooked URL ends in
-            // apps_ss_lc.json. Standalone SideStore's
-            // default URL is the community feed, which
-            // this fork does not seed (unchanged from the
-            // 2026-11-30 removal).
+            // Seed the built-in source(s) (Ann 2026-12-01).
+            // The address tells the two forms apart, and
+            // each form only ever sees its own sources:
+            // in the combined app, LiveContainer's hook has
+            // rewritten altStoreSourceURL to her combined
+            // feed (apps_ss_lc.json) and exactly that one
+            // source is seeded. Standalone, the default URL
+            // is her own SideStore nightly feed — seed it
+            // (it updates SideStore itself) plus her
+            // LiveContainer nightly feed, which updates the
+            // standalone LiveContainer she installs and
+            // refreshes with this SideStore.
             var builtInSource: Source?
             if Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
             {
@@ -302,6 +308,30 @@ public class DatabaseManager: @unchecked Sendable
 
                 // Make sure to always update source URL to be current.
                 try! builtInSource?.setSourceURL(Source.altStoreSourceURL)
+            }
+            else
+            {
+                if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
+                {
+                    builtInSource = source
+                }
+                else
+                {
+                    builtInSource = Source.makeAltStoreSource(in: context, name: "SideStore")
+                }
+
+                // Make sure to always update source URL to be current.
+                try! builtInSource?.setSourceURL(Source.altStoreSourceURL)
+
+                let liveContainerFeedURL = URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!
+                if let liveContainerSourceID = try? Source.sourceID(from: liveContainerFeedURL),
+                   Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), liveContainerSourceID), in: context) == nil
+                {
+                    let liveContainerSource = Source(context: context)
+                    liveContainerSource.name = "LiveContainer"
+                    liveContainerSource.identifier = liveContainerSourceID
+                    try! liveContainerSource.setSourceURL(liveContainerFeedURL)
+                }
             }
             
             let storeApp: StoreApp
