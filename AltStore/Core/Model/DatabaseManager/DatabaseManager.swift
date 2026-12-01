@@ -213,55 +213,46 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
-            // Ann's fork carries no built-in source
-            // (2026-11-30): upstream seeded a default
-            // "SideStore Offical" source here and
-            // re-created it on every launch, but her
-            // updates ship as new builds of her own
-            // repos, never through that source — so
-            // delete it for good, including the copy
-            // already sitting in existing databases.
-            // Apps installed from it keep their
-            // records, detached; catalog entries
-            // never installed go with the source.
-            // The SideStore app entry below works
-            // with no source at all.
-            if let staleSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
+            // Ann's fork (2026-12-01): the bundled
+            // SideStore's built-in source is now HER
+            // combined-build feed — LiveContainer's hook
+            // rewrites altStoreSourceURL to the
+            // apps_ss_lc.json in her own vaeann/LiveContainer
+            // repo — so the source is seeded and kept
+            // (further below), and its update button
+            // installs her builds. What still has to go is
+            // the residue the OLD upstream feed merged in
+            // while the hook pointed at upstream's repo:
+            // the host app's upstream versions (they fake
+            // an "update" to upstream's build) and its
+            // upstream screenshot, all stamped with the
+            // upstream feed's identifier. Versions and
+            // screenshots from her own feed carry her
+            // identifier and stay, as do sources she added
+            // herself. (Temporary cleanup: it comes out
+            // once her database is confirmed clean.)
+            let upstreamFeedIdentifier = try? Source.sourceID(from: URL(string: "https://github.com/LiveContainer/LiveContainer/releases/download/1.0/apps_ss_lc.json")!)
+            if let upstreamFeedIdentifier, upstreamFeedIdentifier != Source.altStoreIdentifier
             {
-                for app in staleSource.apps
+                if let staleSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), upstreamFeedIdentifier), in: context)
                 {
-                    if app.installedApp == nil
+                    for app in staleSource.apps
                     {
-                        context.delete(app)
+                        if app.installedApp == nil
+                        {
+                            context.delete(app)
+                        }
+                        else
+                        {
+                            app.source = nil
+                        }
                     }
-                    else
-                    {
-                        app.source = nil
-                    }
+                    context.delete(staleSource)
                 }
-                context.delete(staleSource)
-                
-                // The host app's own entry survives the
-                // source (above), but the versions the
-                // built-in feed merged into it do not get
-                // to stay: they are upstream's data (in
-                // the combined app, the upstream
-                // LiveContainer versions), and as long as
-                // they sit there the entry keeps offering
-                // a bogus "update" even with the source
-                // gone. Drop every version stamped with
-                // the built-in source's identifier except
-                // the 0.0.0 placeholder; if nothing is
-                // left, re-seed that placeholder so the
-                // entry keeps a valid version list.
-                // Versions from sources she added herself
-                // carry their own identifiers and stay.
-                // (Temporary, like the deletion above:
-                // both come out once her database is
-                // confirmed clean.)
+
                 if let hostApp = StoreApp.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)
                 {
-                    let feedVersions = hostApp.versions.filter { $0.sourceID == Source.altStoreIdentifier && $0.version != "0.0.0" }
+                    let feedVersions = hostApp.versions.filter { $0.sourceID == upstreamFeedIdentifier && $0.version != "0.0.0" }
                     if !feedVersions.isEmpty
                     {
                         var keptVersions = hostApp.versions.filter { !feedVersions.contains($0) }
@@ -280,7 +271,37 @@ public class DatabaseManager: @unchecked Sendable
                         }
                         try? hostApp.setVersions(keptVersions)
                     }
+
+                    let feedScreenshots = hostApp.allScreenshots.filter { $0.sourceID == upstreamFeedIdentifier }
+                    if !feedScreenshots.isEmpty
+                    {
+                        let keptScreenshots = hostApp.allScreenshots.filter { !feedScreenshots.contains($0) }
+                        feedScreenshots.forEach { context.delete($0) }
+                        hostApp.setScreenshots(keptScreenshots)
+                    }
                 }
+            }
+
+            // Seed the built-in source in the combined app
+            // only — there the hooked URL ends in
+            // apps_ss_lc.json. Standalone SideStore's
+            // default URL is the community feed, which
+            // this fork does not seed (unchanged from the
+            // 2026-11-30 removal).
+            var builtInSource: Source?
+            if Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+            {
+                if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
+                {
+                    builtInSource = source
+                }
+                else
+                {
+                    builtInSource = Source.makeAltStoreSource(in: context)
+                }
+
+                // Make sure to always update source URL to be current.
+                try! builtInSource?.setSourceURL(Source.altStoreSourceURL)
             }
             
             let storeApp: StoreApp
@@ -293,7 +314,12 @@ public class DatabaseManager: @unchecked Sendable
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
             }
-                        
+
+            if let builtInSource, storeApp.source == nil
+            {
+                storeApp.source = builtInSource
+            }
+
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber
             
             let installedApp: InstalledApp

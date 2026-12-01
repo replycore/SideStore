@@ -17,6 +17,24 @@ public extension Source
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
+
+    static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
+
+    // Ann's fork: only used for the combined app's built-in
+    // source (LiveContainer's hook points altStoreSourceURL at
+    // her own combined-build feed); prepareDatabase seeds it
+    // just there. The placeholder name is replaced by the
+    // feed's own name on first refresh.
+    class func makeAltStoreSource(in context: NSManagedObjectContext) -> Source
+    {
+        let source = Source(context: context)
+        source.name = "LiveContainer + SideStore"
+        source.groupID = Source.altStoreGroupIdentifier
+        source.identifier = Source.altStoreIdentifier
+        try! source.setSourceURL(Source.altStoreSourceURL)
+
+        return source
+    }
 }
 
  public extension Source

@@ -89,8 +89,11 @@ public extension ALTAppPermission
         return knownPermission
     }
     
-    var localizedName: String? { self.knownPermission?.localizedName }
-    var localizedDescription: String? { self.knownPermission?.localizedDescription }
+    // The plist names/descriptions are English; route them
+    // through the string table so localized builds translate
+    // them like every other code string. (Ann's fork, 2026-12-01)
+    var localizedName: String? { self.knownPermission?.localizedName.map { NSLocalizedString($0, comment: "") } }
+    var localizedDescription: String? { self.knownPermission?.localizedDescription.map { NSLocalizedString($0, comment: "") } }
     var symbolName: String? { self.knownPermission?.symbolName }
 }
 
