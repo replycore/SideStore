@@ -31,7 +31,24 @@ final class ErrorLogTableViewCell: UITableViewCell
     @IBOutlet var menuButton: UIButton!
     
     private var didLayoutSubviews = false
-    
+
+    override func awakeFromNib()
+    {
+        super.awakeFromNib()
+
+        // Ann's fork: the page itself is pure white (systemBackground),
+        // which made the original white day-cards invisible against
+        // it. Keep the original inset-grouped structure exactly as-is
+        // and only fill the cards light gray so they read as cards
+        // again: the grouped page gray in light mode, the grouped
+        // card gray in dark mode (where the page is black).
+        var backgroundConfiguration = UIBackgroundConfiguration.listGroupedCell()
+        backgroundConfiguration.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .secondarySystemGroupedBackground : .systemGroupedBackground
+        }
+        self.backgroundConfiguration = backgroundConfiguration
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView?
     {
         let moreButtonFrame = self.convert(self.errorDescriptionTextView.moreButton.frame, from: self.errorDescriptionTextView)
