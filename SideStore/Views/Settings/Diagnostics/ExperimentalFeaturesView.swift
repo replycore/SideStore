@@ -15,6 +15,7 @@ private extension Color {
 
 struct ExperimentalFeaturesView: View {
     @State private var isMinimuxerBackendHotswapEnabled: Bool = UserDefaults.standard.isMinimuxerBackendHotswapEnabled
+    @State private var useSwiftUISettings: Bool = UserDefaults.standard.useSwiftUISettings
 
     var body: some View {
         ScrollView {
@@ -76,6 +77,27 @@ struct ExperimentalFeaturesView: View {
                             set: { newValue in
                                 isMinimuxerBackendHotswapEnabled = newValue
                                 UserDefaults.standard.isMinimuxerBackendHotswapEnabled = newValue
+                            }
+                        ))
+                    }
+                    .background(Color.settingsRowBackground)
+                    .cornerRadius(14)
+                }
+
+                // Section 3: INTERFACE
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("INTERFACE")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Color.white.opacity(0.6))
+                        .padding(.horizontal, 16)
+
+                    VStack(spacing: 0) {
+                        toggleRow(title: "Use New Settings Page", isOn: Binding(
+                            get: { useSwiftUISettings },
+                            set: { newValue in
+                                useSwiftUISettings = newValue
+                                UserDefaults.standard.useSwiftUISettings = newValue
+                                TabBarController.refreshSettingsTabFromPreference()
                             }
                         ))
                     }

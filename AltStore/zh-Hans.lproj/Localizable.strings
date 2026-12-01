@@ -1948,6 +1948,7 @@
 "Use Default (%@ ms)" = "使用默认值（%@ ms）";
 "Use Default (%d ms)" = "使用默认值（%d 毫秒）";
 "Use Local VPN" = "使用本地 VPN";
+"Use New Settings Page" = "使用新版设置页";
 "Use sheet instead of dialog" = "使用弹出面板代替对话框";
 "Use your own Apple ID to sign apps with standard development certificates." = "使用你自己的 Apple ID，通过标准开发证书为应用签名。";
 "User Agent" = "User-Agent 标识";
