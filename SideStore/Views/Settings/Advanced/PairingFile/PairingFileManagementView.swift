@@ -10,30 +10,20 @@ import SwiftUI
 import UniformTypeIdentifiers
 import MinimuxerCommon
 
-private extension Color {
-    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-}
-
 struct PairingFileManagementView: View {
     @StateObject private var viewModel = PairingFileManagementViewModel()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                activeProtocolSection
-                pairingFilesSection
-                pairingMethodsSection
-                managementSection
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+        List {
+            activeProtocolSection
+            pairingFilesSection
+            pairingMethodsSection
+            managementSection
         }
-        .background(Color(uiColor: .settingsBackground).ignoresSafeArea())
+        .listStyle(.insetGrouped)
         .navigationTitle("Pairing File Management")
         #if !os(tvOS)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         #endif
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -93,95 +83,63 @@ struct PairingFileManagementView: View {
     }
 
     private var activeProtocolSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("ACTIVE PROTOCOL")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
+        Section {
+            HStack {
+                Text("Active Protocol")
+                Spacer()
+                protocolTag(color: ledColor(for: viewModel.activeProtocol), text: activeProtocolTagText(for: viewModel.activeProtocol))
+            }
 
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Active Protocol")
-                        .font(.system(size: 16))
-                        .foregroundColor(.primary)
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(ledColor(for: viewModel.activeProtocol))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: ledColor(for: viewModel.activeProtocol).opacity(0.8), radius: 3)
-
-                        Text(activeProtocolTagText(for: viewModel.activeProtocol))
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.12) })))
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 50)
-
-                Divider()
-                    .background(Color.settingsDivider)
-                    .padding(.horizontal, 16)
-
-                HStack {
-                    Text("Preferred Protocol")
-                        .font(.system(size: 16))
-                        .foregroundColor(.primary)
-
-                    Spacer()
-
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(viewModel.preferredProtocol != nil ? ledColor(for: viewModel.preferredProtocol!) : Color.gray)
-                            .frame(width: 7, height: 7)
-                            .shadow(color: (viewModel.preferredProtocol != nil ? ledColor(for: viewModel.preferredProtocol!) : Color.gray).opacity(0.8), radius: 3)
-
-                        Text(viewModel.preferredProtocol != nil ? activeProtocolTagText(for: viewModel.preferredProtocol!) : "None")
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.12) })))
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 50)
-                .contextMenu {
-                    if viewModel.preferredProtocol != nil {
-                        SwiftUI.Button(role: .destructive) {
-                            viewModel.clearPreferred()
-                        } label: {
-                            Label("Clear Preferred Protocol", systemImage: "star.slash")
-                        }
+            HStack {
+                Text("Preferred Protocol")
+                Spacer()
+                protocolTag(
+                    color: viewModel.preferredProtocol != nil ? ledColor(for: viewModel.preferredProtocol!) : Color.gray,
+                    text: viewModel.preferredProtocol != nil ? activeProtocolTagText(for: viewModel.preferredProtocol!) : "None"
+                )
+            }
+            .contextMenu {
+                if viewModel.preferredProtocol != nil {
+                    SwiftUI.Button(role: .destructive) {
+                        viewModel.clearPreferred()
+                    } label: {
+                        Label("Clear Preferred Protocol", systemImage: "star.slash")
                     }
                 }
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
+        } header: {
+            Text("ACTIVE PROTOCOL")
         }
+    }
+
+    private func protocolTag(color: Color, text: String) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color)
+                .frame(width: 7, height: 7)
+                .shadow(color: color.opacity(0.8), radius: 3)
+
+            Text(text)
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundColor(.primary)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.12) })))
     }
 
     private var pairingFilesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("PAIRING FILES")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-
-            VStack(spacing: 12) {
-                ForEach(viewModel.supportedProtocols, id: \.rawValue) { proto in
-                    pairingFileCard(for: proto)
-                }
+        Section {
+            ForEach(viewModel.supportedProtocols, id: \.rawValue) { proto in
+                pairingFileRows(for: proto)
             }
+        } header: {
+            Text("PAIRING FILES")
         }
     }
 
-    private func pairingFileCard(for proto: PairingProtocol) -> some View {
+    @ViewBuilder
+    private func pairingFileRows(for proto: PairingProtocol) -> some View {
         let fileURL = PairingFileManager.shared.pairingFileURL(for: proto)
         let metadata = PairingFileManager.shared.metadata(for: proto)
         let isInstalled = metadata.exists
@@ -196,10 +154,10 @@ struct PairingFileManagementView: View {
         let creationDate = metadata.creationDate
         let modDate = metadata.modificationDate
 
-        return VStack(alignment: .leading, spacing: 0) {
+        Group {
             if isInstalled {
                 NavigationLink(destination: PairingFileDetailView(mode: proto)) {
-                    installedCardHeader(for: proto, isValid: isValid)
+                    installedRowLabel(for: proto, isValid: isValid)
                 }
                 .contextMenu {
                     if isValid {
@@ -248,60 +206,42 @@ struct PairingFileManagementView: View {
                     }
                 }
 
-                divider
+                infoRow(label: "File Name", value: fileURL.lastPathComponent, isMonospaced: true)
+                if proto == viewModel.activeProtocol || proto == viewModel.preferredProtocol {
+                    protocolStatusRow(for: proto)
+                }
+                if proto == .rppairing {
+                    if let id = remoteRP?.identifier, !id.isEmpty {
+                        identifierRow(label: "Identifier", value: id, fieldKey: "rp_identifier")
+                    }
+                    infoRow(label: "Key Material", value: (remoteRP?.publicKey != nil && remoteRP?.privateKey != nil) ? "Public & Private Keys OK" : "Incomplete Keys")
+                } else {
+                    if let sysBUID = lockdown?.systemBUID, !sysBUID.isEmpty {
+                        identifierRow(label: "SystemBUID", value: sysBUID, fieldKey: "lockdown_sysbuid")
+                    }
+                    if let hostID = lockdown?.hostID, !hostID.isEmpty {
+                        identifierRow(label: "HostID", value: hostID, fieldKey: "lockdown_hostid")
+                    }
+                    if let udid = lockdown?.udid, !udid.isEmpty {
+                        identifierRow(label: "Hardware UDID", value: udid, fieldKey: "lockdown_udid")
+                    }
+                    if let wifi = lockdown?.wifiMACAddress, !wifi.isEmpty {
+                        identifierRow(label: "WiFi MAC", value: wifi, fieldKey: "lockdown_wifi")
+                    }
+                }
 
-                VStack(spacing: 0) {
-                    infoRow(label: "File Name", value: fileURL.lastPathComponent, isMonospaced: true)
-                    divider
-                    if proto == viewModel.activeProtocol || proto == viewModel.preferredProtocol {
-                        protocolStatusRow(for: proto)
-                        divider
-                    }
-                    if proto == .rppairing {
-                        if let id = remoteRP?.identifier, !id.isEmpty {
-                            identifierRow(label: "Identifier", value: id, fieldKey: "rp_identifier")
-                            divider
-                        }
-                        infoRow(label: "Key Material", value: (remoteRP?.publicKey != nil && remoteRP?.privateKey != nil) ? "Public & Private Keys OK" : "Incomplete Keys")
-                        divider
-                    } else {
-                        if let sysBUID = lockdown?.systemBUID, !sysBUID.isEmpty {
-                            identifierRow(label: "SystemBUID", value: sysBUID, fieldKey: "lockdown_sysbuid")
-                            divider
-                        }
-                        if let hostID = lockdown?.hostID, !hostID.isEmpty {
-                            identifierRow(label: "HostID", value: hostID, fieldKey: "lockdown_hostid")
-                            divider
-                        }
-                        if let udid = lockdown?.udid, !udid.isEmpty {
-                            identifierRow(label: "Hardware UDID", value: udid, fieldKey: "lockdown_udid")
-                            divider
-                        }
-                        if let wifi = lockdown?.wifiMACAddress, !wifi.isEmpty {
-                            identifierRow(label: "WiFi MAC", value: wifi, fieldKey: "lockdown_wifi")
-                            divider
-                        }
-                    }
-
-                    infoRow(label: "File Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
-                    if let created = creationDate {
-                        divider
-                        infoRow(label: "Date Created", value: formatDate(created))
-                    }
-                    if let mod = modDate {
-                        divider
-                        infoRow(label: "Date Modified", value: formatDate(mod))
-                    }
+                infoRow(label: "File Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                if let created = creationDate {
+                    infoRow(label: "Date Created", value: formatDate(created))
+                }
+                if let mod = modDate {
+                    infoRow(label: "Date Modified", value: formatDate(mod))
                 }
             } else {
                 SwiftUI.Button {
                     viewModel.promptImport(for: proto)
                 } label: {
-                    VStack(spacing: 0) {
-                        missingCardHeader(for: proto)
-                        divider
-                        infoRow(label: "File Name", value: fileURL.lastPathComponent, isMonospaced: true)
-                    }
+                    missingRowLabel(for: proto)
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
@@ -311,20 +251,18 @@ struct PairingFileManagementView: View {
                         Label("Import Pairing File", systemImage: "square.and.arrow.down")
                     }
                 }
+
+                infoRow(label: "File Name", value: fileURL.lastPathComponent, isMonospaced: true)
             }
         }
-        .background(Color.settingsRowBackground)
-        .cornerRadius(14)
     }
 
-    private func installedCardHeader(for proto: PairingProtocol, isValid: Bool) -> some View {
+    private func installedRowLabel(for proto: PairingProtocol, isValid: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: proto == .rppairing ? "bolt.horizontal.circle.fill" : "lock.shield.fill")
-                .font(.system(size: 22))
                 .foregroundColor(proto == .rppairing ? .cyan : .green)
 
             Text(proto == .rppairing ? "Remote Pairing File" : "Lockdown Pairing File")
-                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(.primary)
 
             Spacer()
@@ -346,23 +284,15 @@ struct PairingFileManagementView: View {
                     .background(Color.orange.opacity(0.15))
                     .cornerRadius(6)
             }
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 56)
     }
 
-    private func missingCardHeader(for proto: PairingProtocol) -> some View {
+    private func missingRowLabel(for proto: PairingProtocol) -> some View {
         HStack(spacing: 12) {
             Image(systemName: proto == .rppairing ? "bolt.horizontal.circle" : "lock.shield")
-                .font(.system(size: 22))
                 .foregroundColor(.secondary)
 
             Text(proto == .rppairing ? "Remote Pairing File" : "Lockdown Pairing File")
-                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(.secondary)
 
             Spacer()
@@ -376,11 +306,8 @@ struct PairingFileManagementView: View {
                 .cornerRadius(6)
 
             Image(systemName: "square.and.arrow.down")
-                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(.accentColor)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 56)
     }
 
     private func identifierRow(label: String, value: String, fieldKey: String) -> some View {
@@ -392,15 +319,12 @@ struct PairingFileManagementView: View {
         } label: {
             HStack {
                 Text(label)
-                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
                 Spacer()
                 Text(displayValue)
-                    .font(.system(size: 13, weight: .medium, design: isRevealed ? .monospaced : .default))
+                    .font(.system(.subheadline, design: isRevealed ? .monospaced : .default))
                     .foregroundColor(.secondary)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 40)
         }
         .buttonStyle(.plain)
     }
@@ -408,136 +332,63 @@ struct PairingFileManagementView: View {
     private func infoRow(label: String, value: String, isMonospaced: Bool = false) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 14))
                 .foregroundColor(.secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 13, weight: .medium, design: isMonospaced ? .monospaced : .default))
+                .font(.system(.subheadline, design: isMonospaced ? .monospaced : .default))
                 .foregroundColor(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 40)
     }
 
     @ViewBuilder
     private func protocolStatusRow(for proto: PairingProtocol) -> some View {
         HStack {
             Text("Status")
-                .font(.system(size: 14))
                 .foregroundColor(.secondary)
 
             Spacer()
 
             HStack(spacing: 8) {
                 if proto == viewModel.activeProtocol {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(ledColor(for: proto))
-                            .frame(width: 7, height: 7)
-                            .shadow(color: ledColor(for: proto).opacity(0.8), radius: 3)
-
-                        Text("Active")
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.12) })))
+                    protocolTag(color: ledColor(for: proto), text: "Active")
                 }
 
                 if proto == viewModel.preferredProtocol {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(Color.yellow)
-                            .frame(width: 7, height: 7)
-                            .shadow(color: Color.yellow.opacity(0.8), radius: 3)
-
-                        Text("Preferred")
-                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                            .foregroundColor(.primary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.12) : UIColor.black.withAlphaComponent(0.12) })))
+                    protocolTag(color: Color.yellow, text: "Preferred")
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 40)
     }
 
     private var pairingMethodsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("PAIRING METHODS")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                NavigationLink(destination: WirelessPairView()) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "antenna.radiowaves.left.and.right")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.primary)
-                        Text("Wireless Pairing")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(.primary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 50)
+        Section {
+            NavigationLink(destination: WirelessPairView()) {
+                HStack(spacing: 12) {
+                    Image(systemName: "antenna.radiowaves.left.and.right")
+                        .foregroundColor(.primary)
+                    Text("Wireless Pairing")
+                        .foregroundColor(.primary)
                 }
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
+        } header: {
+            Text("PAIRING METHODS")
         }
     }
 
     private var managementSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("MANAGEMENT")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                SwiftUI.Button(action: {
-                    viewModel.confirmReset()
-                }) {
-                    HStack(spacing: 12) {
-                        Image(systemName: "arrow.counterclockwise.circle")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.red)
-                        Text("Reset Pairing Files")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(.red)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 50)
-                }
+        Section {
+            SwiftUI.Button(role: .destructive, action: {
+                viewModel.confirmReset()
+            }) {
+                Text("Reset Pairing Files")
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
-
+        } header: {
+            Text("MANAGEMENT")
+        } footer: {
             Text("Resetting pairing files removes stored Lockdown and Remote Pairing credentials. You will need to re-pair or re-import a pairing file and restart SideStore.")
-                .font(.system(size: 12))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-                .padding(.top, 4)
         }
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.settingsDivider)
-            .frame(height: 1)
-            .padding(.leading, 16)
     }
 
     private func ledColor(for proto: PairingProtocol) -> Color {

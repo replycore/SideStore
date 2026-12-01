@@ -10,14 +10,9 @@ import SwiftUI
 import MinimuxerCommon
 import CryptoKit
 
-private extension Color {
-    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-}
-
 struct PairingFileDetailView: View {
     let mode: PairingProtocol
-    
+
     @State private var rawContent: String
     @State private var isEditing = false
     @State private var editedContent = ""
@@ -77,16 +72,11 @@ struct PairingFileDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                fileInfoSection
-                xmlContentSection
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+        List {
+            fileInfoSection
+            xmlContentSection
         }
-        .background(Color(uiColor: .settingsBackground).ignoresSafeArea())
+        .listStyle(.insetGrouped)
         .navigationTitle(titleText)
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -130,78 +120,46 @@ struct PairingFileDetailView: View {
     }
 
     private var fileInfoSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("FILE INFORMATION")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
-                metadataRow(label: "File Name", value: fileName)
-                divider
-                metadataRow(label: "Protocol Type", value: mode == .rppairing ? "RPPairing (Tunnel)" : "Lockdown")
-                divider
-                metadataRow(label: "Status", value: isInstalled ? "Installed" : "Not Found", valueColor: isInstalled ? .green : .red)
-                if isInstalled {
-                    divider
-                    metadataRow(label: "File Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
-                    if let created = creationDate {
-                        divider
-                        metadataRow(label: "Date Created", value: formatDate(created))
-                    }
-                    if let modified = modificationDate {
-                        divider
-                        metadataRow(label: "Date Modified", value: formatDate(modified))
-                    }
+        Section {
+            metadataRow(label: "File Name", value: fileName)
+            metadataRow(label: "Protocol Type", value: mode == .rppairing ? "RPPairing (Tunnel)" : "Lockdown")
+            metadataRow(label: "Status", value: isInstalled ? "Installed" : "Not Found", valueColor: isInstalled ? .green : .red)
+            if isInstalled {
+                metadataRow(label: "File Size", value: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                if let created = creationDate {
+                    metadataRow(label: "Date Created", value: formatDate(created))
+                }
+                if let modified = modificationDate {
+                    metadataRow(label: "Date Modified", value: formatDate(modified))
                 }
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
+        } header: {
+            Text("FILE INFORMATION")
         }
     }
 
     private var xmlContentSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(isEditing ? "EDIT RAW XML" : "RAW XML CONTENT")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(.secondary)
-                Spacer()
-                let displayed = isEditing ? editedContent : rawContent
-                if !displayed.isEmpty {
-                    Text("\(displayed.count) bytes")
-                        .font(.system(size: 12))
-                        .foregroundColor(.secondary)
-                }
-            }
-            .padding(.horizontal, 4)
-
+        Section {
             if isEditing {
                 TextEditor(text: $editedContent)
                     .font(.system(size: 12, weight: .regular, design: .monospaced))
                     .foregroundColor(.primary)
-                    .background(Color.black.opacity(0.3))
-                    .cornerRadius(12)
                     .frame(minHeight: 380)
             } else if !rawContent.isEmpty {
-                ScrollView([.horizontal, .vertical]) {
-                    Text(rawContent)
-                        .font(.system(size: 12, weight: .regular, design: .monospaced))
-                        .foregroundColor(.secondary)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(Color.black.opacity(0.3))
-                .cornerRadius(12)
-                .frame(minHeight: 300, maxHeight: 500)
+                Text(rawContent)
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .foregroundColor(.secondary)
+                    .textSelection(.enabled)
             } else {
                 Text("No pairing file installed.")
-                    .font(.system(size: 14))
                     .foregroundColor(.secondary)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
+            }
+        } header: {
+            Text(isEditing ? "EDIT RAW XML" : "RAW XML CONTENT")
+        } footer: {
+            let displayed = isEditing ? editedContent : rawContent
+            if !displayed.isEmpty {
+                Text("\(displayed.count) bytes")
             }
         }
     }
@@ -209,22 +167,11 @@ struct PairingFileDetailView: View {
     private func metadataRow(label: String, value: String, valueColor: Color = .primary) -> some View {
         HStack {
             Text(label)
-                .font(.system(size: 15))
                 .foregroundColor(.secondary)
             Spacer()
             Text(value)
-                .font(.system(size: 15, weight: .medium))
                 .foregroundColor(valueColor)
         }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
-    }
-
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.settingsDivider)
-            .frame(height: 1)
-            .padding(.leading, 16)
     }
 
     private func formatDate(_ date: Date) -> String {
