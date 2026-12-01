@@ -21,7 +21,7 @@ class ImportAccountAlertViewController: UIViewController {
         #if !os(tvOS)
         passwordTextField.backgroundColor = .tertiarySystemFill
         #else
-        passwordTextField.backgroundColor = UIColor.white.withAlphaComponent(0.15)
+        passwordTextField.backgroundColor = UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.05) }
         #endif
         passwordTextField.layer.cornerRadius = 14
         passwordTextField.layer.masksToBounds = true

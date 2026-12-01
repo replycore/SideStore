@@ -44,7 +44,7 @@ struct PrivateKeyTextInputView: View {
                     #if !os(tvOS)
                     .background(Color(.secondarySystemBackground))
                     #else
-                    .background(Color.white.opacity(0.1))
+                    .background(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
                     #endif
                     .cornerRadius(8)
                     .padding(.horizontal)

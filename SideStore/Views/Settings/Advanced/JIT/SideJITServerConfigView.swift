@@ -323,7 +323,7 @@ struct SideJITServerConfigView: View {
                 #if !os(tvOS)
                 .background(Color(UIColor.secondarySystemGroupedBackground))
                 #else
-                .background(Color.white.opacity(0.1))
+                .background(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
                 #endif
                 .cornerRadius(8)
                 .overlay(
@@ -363,7 +363,7 @@ struct SideJITServerConfigView: View {
     private var copiedToastView: some View {
         Text("Copied to Clipboard")
             .font(.subheadline.weight(.medium))
-            .foregroundColor(.white)
+            .foregroundColor(.primary)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .background(Capsule().fill(Color.accentColor))

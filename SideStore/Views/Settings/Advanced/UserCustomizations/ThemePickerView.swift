@@ -9,8 +9,8 @@
 import SwiftUI
 
 private extension Color {
-    static let settingsRowBackground = Color.white.opacity(0.15)
-    static let settingsDivider = Color.white.opacity(0.15)
+    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
+    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
 }
 
 struct ThemePickerView: View {
@@ -55,7 +55,7 @@ struct ThemePickerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("LIVE INTERFACE PREVIEW")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Color.white.opacity(0.6))
+                .foregroundColor(.secondary)
                 .padding(.horizontal, 16)
             
             VStack(spacing: 16) {
@@ -63,17 +63,17 @@ struct ThemePickerView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("SideStore")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.primary)
                         Text("v0.6.0 • Installed")
                             .font(.system(size: 13, weight: .medium))
-                            .foregroundColor(Color.white.opacity(0.6))
+                            .foregroundColor(.secondary)
                     }
                     Spacer()
                     
                     // Mock Pill Button
                     Text("7 DAYS")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(selectedColor)
@@ -84,7 +84,7 @@ struct ThemePickerView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.white.opacity(0.2))
+                            .fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.2) : UIColor.black.withAlphaComponent(0.2) }))
                         RoundedRectangle(cornerRadius: 4)
                             .fill(selectedColor)
                             .frame(width: geo.size.width * 0.7)
@@ -95,7 +95,7 @@ struct ThemePickerView: View {
                 HStack {
                     Text("Active Theme Accent")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundColor(Color.white.opacity(0.7))
+                        .foregroundColor(.secondary)
                     Spacer()
                     Circle()
                         .fill(selectedColor)
@@ -113,14 +113,14 @@ struct ThemePickerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("COLOR SELECTION & WHEEL")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Color.white.opacity(0.6))
+                .foregroundColor(.secondary)
                 .padding(.horizontal, 16)
 
             VStack(spacing: 0) {
                 HStack {
                     Text("Full Spectrum Color Wheel")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                     Spacer()
                     ColorPicker("", selection: $selectedColor, supportsOpacity: false)
                         .labelsHidden()
@@ -142,7 +142,7 @@ struct ThemePickerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("PRESET THEMES")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Color.white.opacity(0.6))
+                .foregroundColor(.secondary)
                 .padding(.horizontal, 16)
 
             VStack(spacing: 0) {
@@ -170,19 +170,19 @@ struct ThemePickerView: View {
                         .frame(width: 24, height: 24)
                         .overlay(
                             Circle()
-                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                .stroke(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }), lineWidth: 1)
                         )
 
                     Text(preset.name)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundColor(.primary)
                         .padding(.leading, 8)
 
                     Spacer()
 
                     Text(preset.hex)
                         .font(.system(size: 14, design: .monospaced))
-                        .foregroundColor(Color.white.opacity(0.6))
+                        .foregroundColor(.secondary)
 
                     if isPresetSelected(preset) {
                         Image(systemName: "checkmark")
@@ -212,7 +212,7 @@ struct ThemePickerView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("PRECISE COLOR METRICS")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Color.white.opacity(0.6))
+                .foregroundColor(.secondary)
                 .padding(.horizontal, 16)
 
             VStack(spacing: 0) {
@@ -253,11 +253,11 @@ struct ThemePickerView: View {
         HStack {
             Text(label)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundColor(Color.white.opacity(0.8))
+                .foregroundColor(.secondary)
             Spacer()
             Text(value)
                 .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                .foregroundColor(.white)
+                .foregroundColor(.primary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

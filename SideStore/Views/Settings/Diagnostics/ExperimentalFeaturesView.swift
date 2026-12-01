@@ -9,8 +9,8 @@
 import SwiftUI
 
 private extension Color {
-    static let settingsRowBackground = Color.white.opacity(0.15)
-    static let settingsDivider = Color.white.opacity(0.15)
+    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
+    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
 }
 
 struct ExperimentalFeaturesView: View {
@@ -24,7 +24,7 @@ struct ExperimentalFeaturesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("STANDALONE FEATURES")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color.white.opacity(0.6))
+                        .foregroundColor(.secondary)
                         .padding(.horizontal, 16)
                     
                     VStack(spacing: 0) {
@@ -33,11 +33,11 @@ struct ExperimentalFeaturesView: View {
                                 HStack {
                                     Text("Wireless Pairing")
                                         .font(.system(size: 17, weight: .bold))
-                                        .foregroundColor(.white)
+                                        .foregroundColor(.primary)
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(Color.white.opacity(0.4))
+                                        .foregroundColor(.secondary)
                                 }
                                 .padding(.horizontal, 16)
                                 .frame(height: 50)
@@ -50,11 +50,11 @@ struct ExperimentalFeaturesView: View {
                             HStack {
                                 Text("Cache Management")
                                     .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.primary)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(Color.white.opacity(0.4))
+                                    .foregroundColor(.secondary)
                             }
                             .padding(.horizontal, 16)
                             .frame(height: 50)
@@ -68,7 +68,7 @@ struct ExperimentalFeaturesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("MINIMUXER")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color.white.opacity(0.6))
+                        .foregroundColor(.secondary)
                         .padding(.horizontal, 16)
                     
                     VStack(spacing: 0) {
@@ -88,7 +88,7 @@ struct ExperimentalFeaturesView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("INTERFACE")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Color.white.opacity(0.6))
+                        .foregroundColor(.secondary)
                         .padding(.horizontal, 16)
 
                     VStack(spacing: 0) {
@@ -120,7 +120,7 @@ struct ExperimentalFeaturesView: View {
         HStack {
             Text(title)
                 .font(.system(size: 17, weight: .bold))
-                .foregroundColor(.white)
+                .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Toggle("", isOn: isOn)

@@ -877,7 +877,7 @@ struct ServiceDetailView: View {
                     HStack(spacing: 8) {
                         Text(resolved.type.contains("_tcp") ? "TCP" : "UDP")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundColor(.white)
+                            .foregroundColor(.primary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(Capsule().fill(resolved.type.contains("_tcp") ? Color.blue : Color.orange))
@@ -890,7 +890,7 @@ struct ServiceDetailView: View {
                             #if !os(tvOS)
                             .background(Capsule().fill(Color(.tertiarySystemFill)))
                             #else
-                            .background(Capsule().fill(Color.white.opacity(0.15)))
+                            .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })))
                             #endif
                     }
                     .padding(.top, 2)
@@ -1096,7 +1096,7 @@ struct ServiceDetailView: View {
     private var copiedBanner: some View {
         Text("Copied to Clipboard")
             .font(.subheadline.weight(.medium))
-            .foregroundColor(.white)
+            .foregroundColor(.primary)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .background(
@@ -1132,7 +1132,7 @@ private struct DetailRow: View {
                         #if !os(tvOS)
                         .background(Capsule().fill(Color(.tertiarySystemFill)))
                         #else
-                        .background(Capsule().fill(Color.white.opacity(0.15)))
+                        .background(Capsule().fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })))
                         #endif
                 }
             }
