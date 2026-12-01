@@ -1186,6 +1186,15 @@ final class SettingsHostingController: UIHostingController<SettingsRootView>
 
         self.coordinator.host = self
 
+        // Follow the theme color on this host's own view: the
+        // page's button rows take their color from the host's
+        // tint, and a window-level tint change does not reliably
+        // reach this page (inside LiveContainer the window even
+        // belongs to the host app). Rows Ann pinned to a fixed
+        // color keep their own tint and are unaffected.
+        self.view.tintColor = ThemeManager.shared.primaryColor
+        NotificationCenter.default.addObserver(self, selector: #selector(SettingsHostingController.themeDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+
         #if !os(tvOS)
         // --- iOS 26 fix (same as SettingsViewController) ---
         if #available(iOS 26.0, *)
@@ -1228,6 +1237,11 @@ final class SettingsHostingController: UIHostingController<SettingsRootView>
                 self?.debugGestureCounter = 0
             }
         }
+    }
+
+    @objc private func themeDidChange(_ notification: Notification)
+    {
+        self.view.tintColor = ThemeManager.shared.primaryColor
     }
 
     @objc private func openPatreonSettings(_ notification: Notification)

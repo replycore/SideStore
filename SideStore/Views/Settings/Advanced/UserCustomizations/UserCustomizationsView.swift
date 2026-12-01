@@ -10,6 +10,9 @@ import SwiftUI
 import Minimuxer
 
 struct UserCustomizationsView: View {
+    // Observed so the rows that read the theme color directly
+    // (theme swatch, checkmarks) repaint when it changes.
+    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var selectedBackend: GatewayBackend = selectedGatewayBackendCache
     @State private var isBackgroundServiceEnabled: Bool = UserDefaults.standard.isBackgroundServiceEnabled
     @State private var selectedBackgroundServiceMode: BackgroundServiceMode = UserDefaults.standard.backgroundServiceMode
@@ -80,7 +83,7 @@ struct UserCustomizationsView: View {
                         Text("Theme Manager")
                         Spacer()
                         Circle()
-                            .fill(Color(uiColor: ThemeManager.shared.primaryColor))
+                            .fill(Color(uiColor: themeManager.primaryColor))
                             .frame(width: 14, height: 14)
                     }
                 }
@@ -247,7 +250,7 @@ struct UserCustomizationsView: View {
                             Spacer()
                             if selectedBackend == backend {
                                 Image(systemName: "checkmark")
-                                    .foregroundColor(Color(uiColor: ThemeManager.shared.primaryColor))
+                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             }
                         }
                     }
@@ -280,7 +283,7 @@ struct UserCustomizationsView: View {
                             Spacer()
                             if selectedBackgroundServiceMode == mode {
                                 Image(systemName: "checkmark")
-                                    .foregroundColor(isBackgroundServiceEnabled ? Color(uiColor: ThemeManager.shared.primaryColor) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }))
+                                    .foregroundColor(isBackgroundServiceEnabled ? Color(uiColor: themeManager.primaryColor) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }))
                             }
                         }
                     }

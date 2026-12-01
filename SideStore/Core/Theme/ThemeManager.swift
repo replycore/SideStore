@@ -40,8 +40,18 @@ public final class ThemeManager: ObservableObject {
             UserDefaults.standard.set(primaryColor.hexString, forKey: Self.userDefaultsKey)
             NotificationCenter.default.post(name: Self.themeDidChangeNotification, object: primaryColor)
             DispatchQueue.main.async {
-                if let window = UIApplication.alt_shared?.alt_keyWindow {
-                    window.tintColor = self.primaryColor
+                // Tint every window, not just the key window: inside
+                // LiveContainer the visible pages live in a guest
+                // window that is not necessarily the key one, and
+                // tinting only the key window left them unchanged.
+                guard let app = UIApplication.alt_shared else { return }
+                for scene in app.connectedScenes
+                {
+                    guard let windowScene = scene as? UIWindowScene else { continue }
+                    for window in windowScene.windows
+                    {
+                        window.tintColor = self.primaryColor
+                    }
                 }
             }
         }
