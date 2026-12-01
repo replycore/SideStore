@@ -17,11 +17,6 @@ import TVServices
 import SideSign
 import MinimuxerCommon
 
-private extension Color {
-    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-}
-
 struct DeveloperOptionsView: View {
     @State private var responseCachingDisabled: Bool = UserDefaults.standard.responseCachingDisabled
     @State private var isVerboseOperationsLoggingEnabled: Bool = UserDefaults.standard.isVerboseOperationsLoggingEnabled
@@ -48,596 +43,301 @@ struct DeveloperOptionsView: View {
     @State private var dumpProfilesAlertMessage: String = ""
     
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Section 1: Logging & Diagnostics
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("LOGGING & DIAGNOSTICS")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Disable URL Response Caching", isOn: Binding(
-                            get: { responseCachingDisabled },
-                            set: { newValue in
-                                responseCachingDisabled = newValue
-                                UserDefaults.standard.responseCachingDisabled = newValue
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "Rotate Logs on Startup", isOn: Binding(
-                            get: { isRotateLogsOnStartupEnabled },
-                            set: { newValue in
-                                isRotateLogsOnStartupEnabled = newValue
-                                UserDefaults.standard.isRotateLogsOnStartupEnabled = newValue
-                                let suffixFormat: SuffixFormat = newValue ? .timestamp : .none
-                                if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
-                                    appDelegate.consoleLog.updateConfiguration(baseName: "console", suffixFormat: suffixFormat, policy: .immediate)
-                                }
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "SideStore Verbose Logging", isOn: Binding(
-                            get: { isSideStoreVerboseLoggingEnabled },
-                            set: { newValue in
-                                isSideStoreVerboseLoggingEnabled = newValue
-                                UserDefaults.standard.isSideStoreVerboseLoggingEnabled = newValue
-                                SideStoreLogging.setLogging(newValue)
-                            }
-                        ))
-                        
-                        divider
-                        
-                        #if !os(tvOS)
-                        let title = "Widget Verbose Logging"
-                        #else
-                        let title = "Top Shelf Verbose Logging"
-                        #endif
-                        toggleRow(title: title, isOn: Binding(
-                            get: { isAltWidgetVerboseLoggingEnabled },
-                            set: { newValue in
-                                isAltWidgetVerboseLoggingEnabled = newValue
-                                WidgetDataManager.shared.isVerboseLoggingEnabled = newValue
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "SideSign Verbose Logging", isOn: Binding(
-                            get: { isSideSignVerboseLoggingEnabled },
-                            set: { newValue in
-                                isSideSignVerboseLoggingEnabled = newValue
-                                UserDefaults.standard.isAltSignVerboseLoggingEnabled = newValue
-                                SideSignLogging.setLogging(newValue)
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "Minimuxer Verbose Logging", isOn: Binding(
-                            get: { isMinimuxerVerboseLoggingEnabled },
-                            set: { newValue in
-                                isMinimuxerVerboseLoggingEnabled = newValue
-                                UserDefaults.standard.isMinimuxerVerboseLoggingEnabled = newValue
-                                minimuxerSetLogging(newValue)
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "Operations Verbose Logging", isOn: Binding(
-                            get: { isVerboseOperationsLoggingEnabled },
-                            set: { newValue in
-                                isVerboseOperationsLoggingEnabled = newValue
-                                UserDefaults.standard.isVerboseOperationsLoggingEnabled = newValue
-                            }
-                        ))
-                        
-                        divider
-                        
-                        NavigationLink(destination: OperationsLoggingControlView()) {
-                            HStack {
-                                Text("Operations Logging Control")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
+        List {
+            Section {
+                Toggle("Disable URL Response Caching", isOn: Binding(
+                    get: { responseCachingDisabled },
+                    set: { newValue in
+                        responseCachingDisabled = newValue
+                        UserDefaults.standard.responseCachingDisabled = newValue
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                // Section: Widget Options
-                VStack(alignment: .leading, spacing: 8) {
-                    #if !os(tvOS)
-                    let title = "WIDGET OPTIONS"
-                    #else
-                    let title = "TOP SHELF OPTIONS"
-                    #endif
-                    Text(title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { triggerReloadAllWidgets() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.clockwise")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
+                ))
 
-                                #if !os(tvOS)
-                                let title = "Reload All Widgets"
-                                #else
-                                let title = "Reload Top Shelf"
-                                #endif
-                                Text(title)
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { triggerRotateWidgetLog() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.triangle.2.circlepath")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                
-                                #if !os(tvOS)
-                                let title = "Rotate Widget Log"
-                                #else
-                                let title = "Rotate Top Shelf Log"
-                                #endif
-                                Text(title)
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
+                Toggle("Rotate Logs on Startup", isOn: Binding(
+                    get: { isRotateLogsOnStartupEnabled },
+                    set: { newValue in
+                        isRotateLogsOnStartupEnabled = newValue
+                        UserDefaults.standard.isRotateLogsOnStartupEnabled = newValue
+                        let suffixFormat: SuffixFormat = newValue ? .timestamp : .none
+                        if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
+                            appDelegate.consoleLog.updateConfiguration(baseName: "console", suffixFormat: suffixFormat, policy: .immediate)
                         }
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                // Section 2: Database Options
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("DATABASE OPTIONS")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { exportDatabase() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Export Database")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if isExportingDB {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: Color(uiColor: .secondaryLabel)))
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        .disabled(isExportingDB)
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { showClearRefreshAttemptsConfirmation = true }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Text("Clear Refresh Attempts")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { showDeleteConfirmation = true }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "trash")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Text("Delete Database")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { showClearKeychainConfirmation = true }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "key")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Text("Clear Keychain Items")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        toggleRow(title: "Wipe Database on Next Start", isOn: Binding(
-                            get: { recreateDatabaseOnNextStart },
-                            set: { newValue in
-                                recreateDatabaseOnNextStart = newValue
-                                UserDefaults.standard.recreateDatabaseOnNextStart = newValue
-                            }
-                        ))
+                ))
+
+                Toggle("SideStore Verbose Logging", isOn: Binding(
+                    get: { isSideStoreVerboseLoggingEnabled },
+                    set: { newValue in
+                        isSideStoreVerboseLoggingEnabled = newValue
+                        UserDefaults.standard.isSideStoreVerboseLoggingEnabled = newValue
+                        SideStoreLogging.setLogging(newValue)
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                // Section 3: WireGuard Configuration
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("WIREGUARD CONFIGURATION")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { triggerStartEMProxy() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.circle")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Start EMProxy")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { triggerStopEMProxy() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "stop.circle")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Stop EMProxy")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        toggleRow(title: "Show WireGuard Settings", isOn: Binding(
-                            get: { alwaysShowWireGuardConfig },
-                            set: { newValue in
-                                alwaysShowWireGuardConfig = newValue
-                                UserDefaults.standard.alwaysShowWireGuardConfig = newValue
-                            }
-                        ))
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("BACKGROUND SERVICE")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { triggerStartBackgroundService() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "play.circle")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Start Background Service")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: { triggerStopBackgroundService() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "stop.circle")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Stop Background Service")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                // Section: Device (TCP) Probe Timeout
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("DEVICE (TCP) PROBE TIMEOUT")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        HStack(spacing: 12) {
-                            Text("Timeout (ms)")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundColor(.primary)
-                            
-                            Spacer()
-                            
-                            TextField("ms", text: $tcpProbeTimeoutText)
-                                .keyboardType(.numberPad)
-                                .multilineTextAlignment(.trailing)
-                                .foregroundColor(.primary)
-                                .font(.system(size: 17))
-                                .frame(width: 90)
-                                .onChange(of: tcpProbeTimeoutText) { newValue in
-                                    let filtered = newValue.filter { "0123456789".contains($0) }
-                                    if filtered != newValue {
-                                        tcpProbeTimeoutText = filtered
-                                    }
-                                    if let timeout = Int(filtered), timeout > 0 {
-                                        minimuxerSetDeviceProbeTimeout(timeout)
-                                    }
-                                }
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 50)
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: {
-                            let defaultTimeout = AppConstants.Minimuxer.defaultTCPProbeTimeoutMs
-                            tcpProbeTimeoutText = String(defaultTimeout)
-                            minimuxerSetDeviceProbeTimeout(defaultTimeout)
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Use Default (\(AppConstants.Minimuxer.defaultTCPProbeTimeoutMs) ms)")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                // Section: Connection Config
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("CONNECTION CONFIG")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Accept IPv6 Config", isOn: Binding(
-                            get: { acceptIPv6ConnectionConfig },
-                            set: { newValue in
-                                acceptIPv6ConnectionConfig = newValue
-                                UserDefaults.standard.acceptIPv6ConnectionConfig = newValue
-                            }
-                        ))
-                        
-                        divider
-                        
-                        toggleRow(title: "Auto Retry RemotePairing Port", isOn: Binding(
-                            get: { isAutoRetryRemotePairingPortEnabled },
-                            set: { newValue in
-                                isAutoRetryRemotePairingPortEnabled = newValue
-                                UserDefaults.standard.isAutoRetryRemotePairingPortEnabled = newValue
-                            }
-                        ))
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-                
-                #if DEBUG
-                // Section 3: Account Management
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ACCOUNT MANAGEMENT")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { showImportAccountPicker() }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.down")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Import Account JSON")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: {
-                            if AuthManager.shared.currentAppleID == nil ||
-                               AuthManager.shared.password == nil ||
-                               CertificateManager.shared.activeCertificate == nil {
-                                if let top = UIApplication.shared.topViewController() {
-                                    let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: "Account not found or missing credentials.")
-                                    toastView.show(in: top)
-                                }
-                            } else {
-                                exportCertPassword = ""
-                                showExportPasswordPrompt = true
-                            }
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Export Account JSON")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
+                ))
+
+                #if !os(tvOS)
+                let title = "Widget Verbose Logging"
+                #else
+                let title = "Top Shelf Verbose Logging"
                 #endif
-                
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("PROVISIONING PROFILES")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: {
-                            Task {
-                                await dumpProvisioningProfiles()
-                            }
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.down.doc")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Dump Provisioning Profiles")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                if isDumpingProfiles {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: Color(uiColor: .secondaryLabel)))
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        .disabled(isDumpingProfiles)
+                Toggle(isOn: Binding(
+                    get: { isAltWidgetVerboseLoggingEnabled },
+                    set: { newValue in
+                        isAltWidgetVerboseLoggingEnabled = newValue
+                        WidgetDataManager.shared.isVerboseLoggingEnabled = newValue
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
+                )) {
+                    Text(title)
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ONBOARDING")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: { showOnboardingSheet = true }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "sparkles")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Replay Onboarding")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        .sheet(isPresented: $showOnboardingSheet) {
-                            OnboardingView(onFinish: {
-                                showOnboardingSheet = false
-                            })
-                        }
-
-                        divider
-
-                        SwiftUI.Button(action: {
-                            UserDefaults.standard.hasCompletedOnboarding = false
-                            UserDefaults.standard.synchronize()
-                            if let top = UIApplication.shared.topViewController() {
-                                let toastView = ToastView(text: NSLocalizedString("Onboarding reset for next launch", comment: ""), detailText: nil)
-                                toastView.show(in: top)
-                            }
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "arrow.counterclockwise")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Reset Onboarding State")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
+                Toggle("SideSign Verbose Logging", isOn: Binding(
+                    get: { isSideSignVerboseLoggingEnabled },
+                    set: { newValue in
+                        isSideSignVerboseLoggingEnabled = newValue
+                        UserDefaults.standard.isAltSignVerboseLoggingEnabled = newValue
+                        SideSignLogging.setLogging(newValue)
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
+                ))
+
+                Toggle("Minimuxer Verbose Logging", isOn: Binding(
+                    get: { isMinimuxerVerboseLoggingEnabled },
+                    set: { newValue in
+                        isMinimuxerVerboseLoggingEnabled = newValue
+                        UserDefaults.standard.isMinimuxerVerboseLoggingEnabled = newValue
+                        minimuxerSetLogging(newValue)
+                    }
+                ))
+
+                Toggle("Operations Verbose Logging", isOn: Binding(
+                    get: { isVerboseOperationsLoggingEnabled },
+                    set: { newValue in
+                        isVerboseOperationsLoggingEnabled = newValue
+                        UserDefaults.standard.isVerboseOperationsLoggingEnabled = newValue
+                    }
+                ))
+
+                NavigationLink(destination: OperationsLoggingControlView()) {
+                    Text("Operations Logging Control")
                 }
+            } header: {
+                Text("LOGGING & DIAGNOSTICS")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+
+            Section {
+                SwiftUI.Button(action: { triggerReloadAllWidgets() }) {
+                    #if !os(tvOS)
+                    Text("Reload All Widgets")
+                    #else
+                    Text("Reload Top Shelf")
+                    #endif
+                }
+
+                SwiftUI.Button(action: { triggerRotateWidgetLog() }) {
+                    #if !os(tvOS)
+                    Text("Rotate Widget Log")
+                    #else
+                    Text("Rotate Top Shelf Log")
+                    #endif
+                }
+            } header: {
+                #if !os(tvOS)
+                Text("WIDGET OPTIONS")
+                #else
+                Text("TOP SHELF OPTIONS")
+                #endif
+            }
+
+            Section {
+                SwiftUI.Button(action: { exportDatabase() }) {
+                    HStack {
+                        Text("Export Database")
+                        Spacer()
+                        if isExportingDB {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: Color(uiColor: .secondaryLabel)))
+                        }
+                    }
+                }
+                .disabled(isExportingDB)
+
+                SwiftUI.Button(action: { showClearRefreshAttemptsConfirmation = true }) {
+                    Text("Clear Refresh Attempts")
+                        .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
+                }
+
+                SwiftUI.Button(action: { showDeleteConfirmation = true }) {
+                    Text("Delete Database")
+                        .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
+                }
+
+                SwiftUI.Button(action: { showClearKeychainConfirmation = true }) {
+                    Text("Clear Keychain Items")
+                        .foregroundColor(Color(red: 1.0, green: 0.27, blue: 0.27))
+                }
+
+                Toggle("Wipe Database on Next Start", isOn: Binding(
+                    get: { recreateDatabaseOnNextStart },
+                    set: { newValue in
+                        recreateDatabaseOnNextStart = newValue
+                        UserDefaults.standard.recreateDatabaseOnNextStart = newValue
+                    }
+                ))
+            } header: {
+                Text("DATABASE OPTIONS")
+            }
+
+            Section {
+                SwiftUI.Button(action: { triggerStartEMProxy() }) {
+                    Text("Start EMProxy")
+                }
+
+                SwiftUI.Button(action: { triggerStopEMProxy() }) {
+                    Text("Stop EMProxy")
+                }
+
+                Toggle("Show WireGuard Settings", isOn: Binding(
+                    get: { alwaysShowWireGuardConfig },
+                    set: { newValue in
+                        alwaysShowWireGuardConfig = newValue
+                        UserDefaults.standard.alwaysShowWireGuardConfig = newValue
+                    }
+                ))
+            } header: {
+                Text("WIREGUARD CONFIGURATION")
+            }
+
+            Section {
+                SwiftUI.Button(action: { triggerStartBackgroundService() }) {
+                    Text("Start Background Service")
+                }
+
+                SwiftUI.Button(action: { triggerStopBackgroundService() }) {
+                    Text("Stop Background Service")
+                }
+            } header: {
+                Text("BACKGROUND SERVICE")
+            }
+
+            Section {
+                HStack {
+                    Text("Timeout (ms)")
+                    Spacer()
+                    TextField("ms", text: $tcpProbeTimeoutText)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 90)
+                        .onChange(of: tcpProbeTimeoutText) { newValue in
+                            let filtered = newValue.filter { "0123456789".contains($0) }
+                            if filtered != newValue {
+                                tcpProbeTimeoutText = filtered
+                            }
+                            if let timeout = Int(filtered), timeout > 0 {
+                                minimuxerSetDeviceProbeTimeout(timeout)
+                            }
+                        }
+                }
+
+                SwiftUI.Button(action: {
+                    let defaultTimeout = AppConstants.Minimuxer.defaultTCPProbeTimeoutMs
+                    tcpProbeTimeoutText = String(defaultTimeout)
+                    minimuxerSetDeviceProbeTimeout(defaultTimeout)
+                }) {
+                    Text("Use Default (\(AppConstants.Minimuxer.defaultTCPProbeTimeoutMs) ms)")
+                }
+            } header: {
+                Text("DEVICE (TCP) PROBE TIMEOUT")
+            }
+
+            Section {
+                Toggle("Accept IPv6 Config", isOn: Binding(
+                    get: { acceptIPv6ConnectionConfig },
+                    set: { newValue in
+                        acceptIPv6ConnectionConfig = newValue
+                        UserDefaults.standard.acceptIPv6ConnectionConfig = newValue
+                    }
+                ))
+
+                Toggle("Auto Retry RemotePairing Port", isOn: Binding(
+                    get: { isAutoRetryRemotePairingPortEnabled },
+                    set: { newValue in
+                        isAutoRetryRemotePairingPortEnabled = newValue
+                        UserDefaults.standard.isAutoRetryRemotePairingPortEnabled = newValue
+                    }
+                ))
+            } header: {
+                Text("CONNECTION CONFIG")
+            }
+
+            #if DEBUG
+            Section {
+                SwiftUI.Button(action: { showImportAccountPicker() }) {
+                    Text("Import Account JSON")
+                }
+
+                SwiftUI.Button(action: {
+                    if AuthManager.shared.currentAppleID == nil ||
+                       AuthManager.shared.password == nil ||
+                       CertificateManager.shared.activeCertificate == nil {
+                        if let top = UIApplication.shared.topViewController() {
+                            let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: "Account not found or missing credentials.")
+                            toastView.show(in: top)
+                        }
+                    } else {
+                        exportCertPassword = ""
+                        showExportPasswordPrompt = true
+                    }
+                }) {
+                    Text("Export Account JSON")
+                }
+            } header: {
+                Text("ACCOUNT MANAGEMENT")
+            }
+            #endif
+
+            Section {
+                SwiftUI.Button(action: {
+                    Task {
+                        await dumpProvisioningProfiles()
+                    }
+                }) {
+                    HStack {
+                        Text("Dump Provisioning Profiles")
+                        Spacer()
+                        if isDumpingProfiles {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: Color(uiColor: .secondaryLabel)))
+                        }
+                    }
+                }
+                .disabled(isDumpingProfiles)
+            } header: {
+                Text("PROVISIONING PROFILES")
+            }
+
+            Section {
+                SwiftUI.Button(action: { showOnboardingSheet = true }) {
+                    Text("Replay Onboarding")
+                }
+                .sheet(isPresented: $showOnboardingSheet) {
+                    OnboardingView(onFinish: {
+                        showOnboardingSheet = false
+                    })
+                }
+
+                SwiftUI.Button(action: {
+                    UserDefaults.standard.hasCompletedOnboarding = false
+                    UserDefaults.standard.synchronize()
+                    if let top = UIApplication.shared.topViewController() {
+                        let toastView = ToastView(text: NSLocalizedString("Onboarding reset for next launch", comment: ""), detailText: nil)
+                        toastView.show(in: top)
+                    }
+                }) {
+                    Text("Reset Onboarding State")
+                }
+            } header: {
+                Text("ONBOARDING")
+            }
         }
-        .background(Color(uiColor: .settingsBackground).ignoresSafeArea())
+        .listStyle(.insetGrouped)
         .navigationTitle("Developer Options")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)
@@ -687,7 +387,7 @@ struct DeveloperOptionsView: View {
             tcpProbeTimeoutText = String(minimuxerGetDeviceProbeTimeout())
         }
     }
-    
+
     private func dumpProvisioningProfiles() async {
         guard let docsURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         isDumpingProfiles = true
@@ -784,29 +484,6 @@ struct DeveloperOptionsView: View {
             _ = try? context.execute(deleteRequest)
             try? context.save()
         }
-    }
-    
-    private func toggleRow(title: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundColor(.primary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(.green)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 50)
-    }
-    
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.settingsDivider)
-            .frame(height: 0.5)
-            .padding(.horizontal, 16)
     }
     
     private func exportDatabase() {

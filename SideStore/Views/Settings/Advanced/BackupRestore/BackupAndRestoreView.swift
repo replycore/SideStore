@@ -1,11 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-private extension Color {
-    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-}
-
 struct BackupAndRestoreView: View {
     @State private var showingImportFilePicker = false
     @State private var importedData: Data? = nil
@@ -22,107 +17,42 @@ struct BackupAndRestoreView: View {
     @State private var exportFileURL: URL? = nil
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Section 1: Account, Certificate, & Pairing Data
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ACCOUNT, CERTIFICATE, & PAIRING DATA")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: {
-                            showingImportFilePicker = true
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.down")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Import Account")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: {
-                            presentExportAlert()
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Export Account")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
+        List {
+            Section {
+                SwiftUI.Button {
+                    showingImportFilePicker = true
+                } label: {
+                    Text("Import Account")
                 }
-                
-                #if DEBUG
-                // Section 2: Sources Data
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("SOURCES DATA")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        SwiftUI.Button(action: {
-                            print("[BackupAndRestoreView] Import Sources tapped")
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.down")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Import Sources")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(action: {
-                            print("[BackupAndRestoreView] Export Sources tapped")
-                        }) {
-                            HStack(spacing: 12) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 18, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Export Sources")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
+
+                SwiftUI.Button {
+                    presentExportAlert()
+                } label: {
+                    Text("Export Account")
                 }
-                #endif
+            } header: {
+                Text("ACCOUNT, CERTIFICATE, & PAIRING DATA")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+
+            #if DEBUG
+            Section {
+                SwiftUI.Button {
+                    print("[BackupAndRestoreView] Import Sources tapped")
+                } label: {
+                    Text("Import Sources")
+                }
+
+                SwiftUI.Button {
+                    print("[BackupAndRestoreView] Export Sources tapped")
+                } label: {
+                    Text("Export Sources")
+                }
+            } header: {
+                Text("SOURCES DATA")
+            }
+            #endif
         }
-        .background(Color(uiColor: .settingsBackground).ignoresSafeArea())
+        .listStyle(.insetGrouped)
         .navigationTitle("Backup & Restore")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)
@@ -179,13 +109,6 @@ struct BackupAndRestoreView: View {
         }
     }
     
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.settingsDivider)
-            .frame(height: 0.5)
-            .padding(.horizontal, 16)
-    }
-
     private func presentExportAlert() {
         guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
               let window = windowScene.windows.first(where: { $0.isKeyWindow }),

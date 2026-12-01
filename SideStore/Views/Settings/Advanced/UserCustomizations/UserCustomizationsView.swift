@@ -9,11 +9,6 @@
 import SwiftUI
 import Minimuxer
 
-private extension Color {
-    static let settingsRowBackground = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-    static let settingsDivider = Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.15) : UIColor.black.withAlphaComponent(0.15) })
-}
-
 struct UserCustomizationsView: View {
     @State private var selectedBackend: GatewayBackend = selectedGatewayBackendCache
     @State private var isBackgroundServiceEnabled: Bool = UserDefaults.standard.isBackgroundServiceEnabled
@@ -78,368 +73,224 @@ struct UserCustomizationsView: View {
     @State private var editingValueText: String = ""
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                // Section 0: APPEARANCE & THEMES
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("APPEARANCE & THEMES")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    NavigationLink(destination: ThemePickerView()) {
-                        HStack {
-                            Text("Theme Manager")
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundColor(.primary)
-                            Spacer()
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Color(uiColor: ThemeManager.shared.primaryColor))
-                                    .frame(width: 14, height: 14)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
+        List {
+            Section {
+                NavigationLink(destination: ThemePickerView()) {
+                    HStack {
+                        Text("Theme Manager")
+                        Spacer()
+                        Circle()
+                            .fill(Color(uiColor: ThemeManager.shared.primaryColor))
+                            .frame(width: 14, height: 14)
                     }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
                 }
-
-                // Section 1: ANISETTE
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("ANISETTE")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        toggleRow(
-                            title: "On-Device Anisette",
-                            subtitle: "Run ADI emulation directly on device instead of remote servers",
-                            isOn: Binding(
-                                get: { useOnDeviceAnisette },
-                                set: { newValue in
-                                    useOnDeviceAnisette = newValue
-                                    showAnisetteRestartConfirmation = true
-                                }
-                            )
-                        )
-                        
-                        divider
-                        
-                        NavigationLink(destination: AnisetteDataView()) {
-                            HStack {
-                                Text("Anisette Client Configuration")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                        
-                        divider
-                        
-                        SwiftUI.Button(role: .destructive) {
-                            presentResetAdiDialog()
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Reset adi.pb")
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundColor(.red)
-                                    Text("Clear local Anisette provisioning data from Keychain")
-                                        .font(.system(size: 12, weight: .regular))
-                                        .foregroundColor(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "trash")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.red)
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .frame(minHeight: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-
-                // Section: SIDESIGN
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("SIDESIGN")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        NavigationLink(destination: SideSignConfigurationView()) {
-                            HStack {
-                                Text("SideSign Client Configuration")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.secondary)
-                            }
-                            .padding(.horizontal, 16)
-                            .frame(height: 50)
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-
-                // Section 2: GENERAL
-                generalSection
-
-                // Section 2: APP VERIFICATION
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("APP VERIFICATION")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Disable All Verifications", isOn: Binding(
-                            get: { appVerificationDisabled },
-                            set: { newValue in
-                                appVerificationDisabled = newValue
-                                UserDefaults.standard.appVerificationDisabled = newValue
-                            }
-                        ))
-                        
-                        divider
-                        
-                        Group {
-                            toggleRow(title: "Bundle Identifier Check", isOn: Binding(
-                                get: { isBundleIDVerificationEnabled },
-                                set: { newValue in
-                                    isBundleIDVerificationEnabled = newValue
-                                    UserDefaults.standard.isBundleIDVerificationEnabled = newValue
-                                }
-                            ))
-                            
-                            divider
-                            
-                            toggleRow(title: "iOS Version Check", isOn: Binding(
-                                get: { isiOSVersionVerificationEnabled },
-                                set: { newValue in
-                                    isiOSVersionVerificationEnabled = newValue
-                                    UserDefaults.standard.isiOSVersionVerificationEnabled = newValue
-                                }
-                            ))
-                            
-                            divider
-                            
-                            toggleRow(title: "App Version Check", isOn: Binding(
-                                get: { isAppVersionVerificationEnabled },
-                                set: { newValue in
-                                    isAppVersionVerificationEnabled = newValue
-                                    UserDefaults.standard.isAppVersionVerificationEnabled = newValue
-                                }
-                            ))
-                            
-                            divider
-                            
-                            toggleRow(title: "Checksum (SHA-256) Check", isOn: Binding(
-                                get: { isChecksumVerificationEnabled },
-                                set: { newValue in
-                                    isChecksumVerificationEnabled = newValue
-                                    UserDefaults.standard.isChecksumVerificationEnabled = newValue
-                                }
-                            ))
-                            
-                            divider
-                            
-                            toggleRow(title: "App File Size Check", isOn: Binding(
-                                get: { isFileSizeVerificationEnabled },
-                                set: { newValue in
-                                    isFileSizeVerificationEnabled = newValue
-                                    UserDefaults.standard.isFileSizeVerificationEnabled = newValue
-                                }
-                            ))
-                            
-                            divider
-                            
-                            toggleRow(title: "Permission Checks", isOn: Binding(
-                                get: { !permissionCheckingDisabled },
-                                set: { newValue in
-                                    permissionCheckingDisabled = !newValue
-                                    UserDefaults.standard.permissionCheckingDisabled = !newValue
-                                }
-                            ))
-                        }
-                        .disabled(appVerificationDisabled)
-                        .opacity(appVerificationDisabled ? 0.5 : 1.0)
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-
-                // Section 3: EMPROXY & WIREGUARD
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("EMPROXY & WIREGUARD")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Export WireGuard Config")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .foregroundColor(.primary)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Text("Exports SideStore.conf to import into WireGuard VPN app")
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundColor(.secondary)
-                                    .multilineTextAlignment(.leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer()
-                            SwiftUI.Button(action: { exportWireGuardConfig() }) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .font(.system(size: 22, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                    .frame(width: 55, alignment: .center)
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 50)
-                        
-                        divider
-                        
-                        toggleRow(
-                            title: "EMProxy (WireGuard) Server",
-                            subtitle: "Restart required to apply changes",
-                            isOn: Binding(
-                                get: { enableEMPforWireguard },
-                                set: { newValue in
-                                    pendingEMPOption = newValue
-                                    showEMPRestartConfirmation = true
-                                }
-                            )
-                        )
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-
-                // Section 4: CELLULAR REFRESH
-                cellularRefreshShortcutsSection
-
-                // Section 5: MINIMUXER BACKEND
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("MINIMUXER BACKEND")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        ForEach(GatewayBackend.allCases, id: \.self) { backend in
-                            SwiftUI.Button(action: {
-                                if selectedBackend != backend {
-                                    if UserDefaults.standard.isMinimuxerBackendHotswapEnabled {
-                                        applyBackendChange(backend, restartRequired: false)
-                                    } else {
-                                        pendingBackendOption = backend
-                                        showBackendRestartConfirmation = true
-                                    }
-                                }
-                            }) {
-                                HStack {
-                                    Text(backend.rawValue)
-                                        .font(.system(size: 17, weight: .bold))
-                                        .foregroundColor(.primary)
-                                    Spacer()
-                                    if selectedBackend == backend {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundColor(Color(uiColor: ThemeManager.shared.primaryColor))
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 14)
-                            }
-                            if backend != GatewayBackend.allCases.last {
-                                divider
-                            }
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
-
-                // Section 6: BACKGROUND SERVICE
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("BACKGROUND SERVICE")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 16)
-                    
-                    VStack(spacing: 0) {
-                        toggleRow(title: "Enable Background Keepalive", isOn: Binding(
-                            get: { isBackgroundServiceEnabled },
-                            set: { newValue in
-                                isBackgroundServiceEnabled = newValue
-                                BackgroundServiceManager.setEnabled(newValue)
-                            }
-                        ))
-                        
-                        divider
-                        
-                        ForEach(BackgroundServiceMode.allCases, id: \.self) { mode in
-                            SwiftUI.Button(action: {
-                                selectedBackgroundServiceMode = mode
-                                BackgroundServiceManager.switchTo(mode: mode)
-                            }) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(mode.displayName)
-                                            .font(.system(size: 17, weight: .bold))
-                                            .foregroundColor(isBackgroundServiceEnabled ? .white : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.4) : UIColor.black.withAlphaComponent(0.4) }))
-                                        Text(mode.subtitle)
-                                            .font(.system(size: 13))
-                                            .foregroundColor(.secondary.opacity(isBackgroundServiceEnabled ? 1.0 : 0.5))
-                                    }
-                                    Spacer()
-                                    if selectedBackgroundServiceMode == mode {
-                                        Image(systemName: "checkmark")
-                                            .font(.system(size: 16, weight: .bold))
-                                            .foregroundColor(isBackgroundServiceEnabled ? Color(uiColor: ThemeManager.shared.primaryColor) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }))
-                                    }
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                            }
-                            .disabled(!isBackgroundServiceEnabled)
-                            
-                            if mode != BackgroundServiceMode.allCases.last {
-                                divider
-                            }
-                        }
-                    }
-                    .background(Color.settingsRowBackground)
-                    .cornerRadius(14)
-                }
+            } header: {
+                Text("APPEARANCE & THEMES")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+
+            Section {
+                Toggle(isOn: Binding(
+                    get: { useOnDeviceAnisette },
+                    set: { newValue in
+                        useOnDeviceAnisette = newValue
+                        showAnisetteRestartConfirmation = true
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("On-Device Anisette")
+                        Text("Run ADI emulation directly on device instead of remote servers")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                }
+
+                NavigationLink(destination: AnisetteDataView()) {
+                    Text("Anisette Client Configuration")
+                }
+
+                SwiftUI.Button(role: .destructive) {
+                    presentResetAdiDialog()
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Reset adi.pb")
+                        Text("Clear local Anisette provisioning data from Keychain")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            } header: {
+                Text("ANISETTE")
+            }
+
+            Section {
+                NavigationLink(destination: SideSignConfigurationView()) {
+                    Text("SideSign Client Configuration")
+                }
+            } header: {
+                Text("SIDESIGN")
+            }
+
+            generalSection
+
+            Section {
+                Toggle("Disable All Verifications", isOn: Binding(
+                    get: { appVerificationDisabled },
+                    set: { newValue in
+                        appVerificationDisabled = newValue
+                        UserDefaults.standard.appVerificationDisabled = newValue
+                    }
+                ))
+
+                Group {
+                    Toggle("Bundle Identifier Check", isOn: Binding(
+                        get: { isBundleIDVerificationEnabled },
+                        set: { newValue in
+                            isBundleIDVerificationEnabled = newValue
+                            UserDefaults.standard.isBundleIDVerificationEnabled = newValue
+                        }
+                    ))
+
+                    Toggle("iOS Version Check", isOn: Binding(
+                        get: { isiOSVersionVerificationEnabled },
+                        set: { newValue in
+                            isiOSVersionVerificationEnabled = newValue
+                            UserDefaults.standard.isiOSVersionVerificationEnabled = newValue
+                        }
+                    ))
+
+                    Toggle("App Version Check", isOn: Binding(
+                        get: { isAppVersionVerificationEnabled },
+                        set: { newValue in
+                            isAppVersionVerificationEnabled = newValue
+                            UserDefaults.standard.isAppVersionVerificationEnabled = newValue
+                        }
+                    ))
+
+                    Toggle("Checksum (SHA-256) Check", isOn: Binding(
+                        get: { isChecksumVerificationEnabled },
+                        set: { newValue in
+                            isChecksumVerificationEnabled = newValue
+                            UserDefaults.standard.isChecksumVerificationEnabled = newValue
+                        }
+                    ))
+
+                    Toggle("App File Size Check", isOn: Binding(
+                        get: { isFileSizeVerificationEnabled },
+                        set: { newValue in
+                            isFileSizeVerificationEnabled = newValue
+                            UserDefaults.standard.isFileSizeVerificationEnabled = newValue
+                        }
+                    ))
+
+                    Toggle("Permission Checks", isOn: Binding(
+                        get: { !permissionCheckingDisabled },
+                        set: { newValue in
+                            permissionCheckingDisabled = !newValue
+                            UserDefaults.standard.permissionCheckingDisabled = !newValue
+                        }
+                    ))
+                }
+                .disabled(appVerificationDisabled)
+                .opacity(appVerificationDisabled ? 0.5 : 1.0)
+            } header: {
+                Text("APP VERIFICATION")
+            }
+
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Export WireGuard Config")
+                        Text("Exports SideStore.conf to import into WireGuard VPN app")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    SwiftUI.Button(action: { exportWireGuardConfig() }) {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                }
+
+                Toggle(isOn: Binding(
+                    get: { enableEMPforWireguard },
+                    set: { newValue in
+                        pendingEMPOption = newValue
+                        showEMPRestartConfirmation = true
+                    }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("EMProxy (WireGuard) Server")
+                        Text("Restart required to apply changes")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            } header: {
+                Text("EMPROXY & WIREGUARD")
+            }
+
+            cellularRefreshShortcutsSection
+
+            Section {
+                ForEach(GatewayBackend.allCases, id: \.self) { backend in
+                    SwiftUI.Button(action: {
+                        if selectedBackend != backend {
+                            if UserDefaults.standard.isMinimuxerBackendHotswapEnabled {
+                                applyBackendChange(backend, restartRequired: false)
+                            } else {
+                                pendingBackendOption = backend
+                                showBackendRestartConfirmation = true
+                            }
+                        }
+                    }) {
+                        HStack {
+                            Text(backend.rawValue)
+                            Spacer()
+                            if selectedBackend == backend {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(Color(uiColor: ThemeManager.shared.primaryColor))
+                            }
+                        }
+                    }
+                }
+            } header: {
+                Text("MINIMUXER BACKEND")
+            }
+
+            Section {
+                Toggle("Enable Background Keepalive", isOn: Binding(
+                    get: { isBackgroundServiceEnabled },
+                    set: { newValue in
+                        isBackgroundServiceEnabled = newValue
+                        BackgroundServiceManager.setEnabled(newValue)
+                    }
+                ))
+
+                ForEach(BackgroundServiceMode.allCases, id: \.self) { mode in
+                    SwiftUI.Button(action: {
+                        selectedBackgroundServiceMode = mode
+                        BackgroundServiceManager.switchTo(mode: mode)
+                    }) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(mode.displayName)
+                                Text(mode.subtitle)
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.secondary.opacity(isBackgroundServiceEnabled ? 1.0 : 0.5))
+                            }
+                            Spacer()
+                            if selectedBackgroundServiceMode == mode {
+                                Image(systemName: "checkmark")
+                                    .foregroundColor(isBackgroundServiceEnabled ? Color(uiColor: ThemeManager.shared.primaryColor) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }))
+                            }
+                        }
+                    }
+                    .disabled(!isBackgroundServiceEnabled)
+                }
+            } header: {
+                Text("BACKGROUND SERVICE")
+            }
         }
-        .background(Color(uiColor: .settingsBackground).ignoresSafeArea())
+        .listStyle(.insetGrouped)
         .navigationTitle("User Customizations")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)
@@ -531,147 +382,86 @@ struct UserCustomizationsView: View {
         }
     }
 
-    private func toggleRow(title: String, subtitle: String? = nil, isOn: Binding<Bool>) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundColor(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle = subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12, weight: .regular))
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(.green)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(minHeight: 50)
-    }
-
-    private func textFieldRow(
-        title: String,
-        subtitle: String? = nil,
-        placeholder: String,
-        value: String,
-        unit: String? = nil,
-        onTap: @escaping () -> Void
-    ) -> some View {
-        SwiftUI.Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 6) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let subtitle = subtitle {
-                        Text(subtitle)
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-
-                HStack {
-                    Text(value.isEmpty ? placeholder : (unit != nil ? "\(value) \(unit!)" : value))
-                        .font(.system(size: 15))
-                        .foregroundColor(value.isEmpty ? Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.3) : UIColor.black.withAlphaComponent(0.3) }) : .white)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.08) : UIColor.black.withAlphaComponent(0.08) }))
-                .cornerRadius(8)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-        }
-    }
-
     @ViewBuilder
     private var cellularRefreshShortcutsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("CELLULAR REFRESH")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 16)
-
-            VStack(spacing: 0) {
-                toggleRow(
-                    title: "Cellular Refresh",
-                    subtitle: "Automatically toggle cellular data via Shortcuts during refresh",
-                    isOn: Binding(
-                        get: { isCellularRefreshEnabled },
-                        set: { newValue in
-                            isCellularRefreshEnabled = newValue
-                            CellularRefreshManager.shared.setEnabled(newValue)
-                        }
-                    )
-                )
-
-                divider
-
-                textFieldRow(
-                    title: "Turn On Cellular Shortcut",
-                    subtitle: "Name of the shortcut in Apple Shortcuts app",
-                    placeholder: AppConstants.Shortcuts.defaultTurnOnDataShortcutName,
-                    value: turnOnDataShortcutName,
-                    onTap: openTurnOnShortcutDialog
-                )
-
-                divider
-
-                textFieldRow(
-                    title: "Turn Off Cellular Shortcut",
-                    subtitle: "Name of the shortcut in Apple Shortcuts app",
-                    placeholder: AppConstants.Shortcuts.defaultTurnOffDataShortcutName,
-                    value: turnOffDataShortcutName,
-                    onTap: openTurnOffShortcutDialog
-                )
-
-                divider
-
-                textFieldRow(
-                    title: "Turn On Base Delay",
-                    subtitle: "Base wait time after turning on data (seconds, ≥ 0)",
-                    placeholder: String(AppConstants.Shortcuts.defaultTurnOnDataBaseDelay),
-                    value: turnOnBaseDelayText,
-                    unit: "s",
-                    onTap: openTurnOnBaseDelayDialog
-                )
-
-                divider
-
-                textFieldRow(
-                    title: "Turn Off Base Delay",
-                    subtitle: "Base wait time after turning off data (seconds, ≥ 0)",
-                    placeholder: String(AppConstants.Shortcuts.defaultTurnOffDataBaseDelay),
-                    value: turnOffBaseDelayText,
-                    unit: "s",
-                    onTap: openTurnOffBaseDelayDialog
-                )
-
-                divider
-
-                SwiftUI.Button(action: resetCellularDefaults) {
-                    HStack {
-                        Spacer()
-                        Text("Reset to Defaults")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(.red)
-                        Spacer()
-                    }
-                    .padding(.vertical, 12)
+        Section {
+            Toggle(isOn: Binding(
+                get: { isCellularRefreshEnabled },
+                set: { newValue in
+                    isCellularRefreshEnabled = newValue
+                    CellularRefreshManager.shared.setEnabled(newValue)
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cellular Refresh")
+                    Text("Automatically toggle cellular data via Shortcuts during refresh")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
                 }
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
+
+            SwiftUI.Button(action: openTurnOnShortcutDialog) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Turn On Cellular Shortcut")
+                        Text("Name of the shortcut in Apple Shortcuts app")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(turnOnDataShortcutName.isEmpty ? AppConstants.Shortcuts.defaultTurnOnDataShortcutName : turnOnDataShortcutName)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            SwiftUI.Button(action: openTurnOffShortcutDialog) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Turn Off Cellular Shortcut")
+                        Text("Name of the shortcut in Apple Shortcuts app")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(turnOffDataShortcutName.isEmpty ? AppConstants.Shortcuts.defaultTurnOffDataShortcutName : turnOffDataShortcutName)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            SwiftUI.Button(action: openTurnOnBaseDelayDialog) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Turn On Base Delay")
+                        Text("Base wait time after turning on data (seconds, ≥ 0)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(turnOnBaseDelayText.isEmpty ? String(AppConstants.Shortcuts.defaultTurnOnDataBaseDelay) : "\(turnOnBaseDelayText) s")
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            SwiftUI.Button(action: openTurnOffBaseDelayDialog) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Turn Off Base Delay")
+                        Text("Base wait time after turning off data (seconds, ≥ 0)")
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(turnOffBaseDelayText.isEmpty ? String(AppConstants.Shortcuts.defaultTurnOffDataBaseDelay) : "\(turnOffBaseDelayText) s")
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            SwiftUI.Button(action: resetCellularDefaults) {
+                Text("Reset to Defaults")
+                    .foregroundColor(.red)
+            }
+        } header: {
+            Text("CELLULAR REFRESH")
         }
     }
 
@@ -779,245 +569,206 @@ struct UserCustomizationsView: View {
 
     @ViewBuilder
     private var generalSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("GENERAL")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 16)
-            
-            VStack(spacing: 0) {
-                toggleRow(title: "Customize Info.plist", isOn: Binding(
-                    get: { customizeInfoPlist },
-                    set: { newValue in
-                        customizeInfoPlist = newValue
-                        UserDefaults.standard.customizeInfoPlist = newValue
-                    }
-                ))
-                
-                divider
-                
-                toggleRow(title: "Customize AppID", isOn: Binding(
-                    get: { customizeInfoPlist ? true : customizeAppId },
-                    set: { newValue in
-                        customizeAppId = newValue
-                        UserDefaults.standard.customizeAppId = newValue
-                    }
-                ))
-                .disabled(customizeInfoPlist)
-                .opacity(customizeInfoPlist ? 0.4 : 1.0)
-                
-                divider
-                
-                HStack {
-                    Text("Customize Extensions")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Picker("", selection: customizeAppExtensionsBinding) {
-                        ForEach(AppExtensionCustomization.allCases) { (option: AppExtensionCustomization) in
-                            Text(option.displayName).tag(option)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.7) : UIColor.black.withAlphaComponent(0.7) }))
+        Section {
+            Toggle("Customize Info.plist", isOn: Binding(
+                get: { customizeInfoPlist },
+                set: { newValue in
+                    customizeInfoPlist = newValue
+                    UserDefaults.standard.customizeInfoPlist = newValue
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(minHeight: 50)
-                
-                divider
-                
-                HStack {
-                    Text("Default Import Mode")
-                        .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Picker("", selection: appImportSourceModeBinding) {
-                        ForEach(AppImportSourceMode.allCases) { (option: AppImportSourceMode) in
-                            Text(option.displayName).tag(option)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.7) : UIColor.black.withAlphaComponent(0.7) }))
+            ))
+
+            Toggle("Customize AppID", isOn: Binding(
+                get: { customizeInfoPlist ? true : customizeAppId },
+                set: { newValue in
+                    customizeAppId = newValue
+                    UserDefaults.standard.customizeAppId = newValue
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .frame(minHeight: 50)
-                
-                divider
+            ))
+            .disabled(customizeInfoPlist)
+            .opacity(customizeInfoPlist ? 0.4 : 1.0)
 
-                toggleRow(
-                    title: "Confirm App Installation",
-                    subtitle: "Prompt for confirmation before installing or importing an app",
-                    isOn: Binding(
-                        get: { isInstallConfirmationEnabled },
-                        set: { newValue in
-                            isInstallConfirmationEnabled = newValue
-                            UserDefaults.standard.isInstallConfirmationEnabled = newValue
-                        }
-                    )
-                )
-                
-                divider
-
-                toggleRow(
-                    title: "Clear Customizations on Uninstall",
-                    subtitle: "Reset assigned profiles, custom certificates, and metadata when an app is deleted",
-                    isOn: Binding(
-                        get: { isClearCustomizationsOnUninstallEnabled },
-                        set: { newValue in
-                            isClearCustomizationsOnUninstallEnabled = newValue
-                            UserDefaults.standard.isClearCustomizationsOnUninstallEnabled = newValue
-                        }
-                    )
-                )
-                
-                divider
-
-                toggleRow(
-                    title: "Auto-Launch App After Install",
-                    subtitle: "Automatically open apps after installation completes",
-                    isOn: Binding(
-                        get: { isAutoLaunchAppAfterInstallEnabled },
-                        set: { newValue in
-                            isAutoLaunchAppAfterInstallEnabled = newValue
-                            UserDefaults.standard.isAutoLaunchAppAfterInstallEnabled = newValue
-                        }
-                    )
-                )
-                
-                divider
-                
-                toggleRow(title: "Customize Entitlements", isOn: Binding(
-                    get: { customizeEntitlements },
-                    set: { newValue in
-                        customizeEntitlements = newValue
-                        UserDefaults.standard.customizeEntitlements = newValue
-                    }
-                ))
-                
-                divider
-                
-                toggleRow(
-                    title: "Auto-Fix AppGroup IDs",
-                    subtitle: isFreeAccount ? "Required for free developer accounts" : "Automatically fix App Group casing mismatches",
-                    isOn: Binding(
-                        get: { isFreeAccount ? true : autoFixAppGroupIDs },
-                        set: { newValue in
-                            guard !isFreeAccount else { return }
-                            autoFixAppGroupIDs = newValue
-                            UserDefaults.standard.autoFixAppGroupIDs = newValue
-                        }
-                    )
-                )
-                .disabled(isFreeAccount)
-
-                divider
-
-                toggleRow(
-                    title: "Customize App Icon",
-                    subtitle: "Prompt to choose a custom icon before installing",
-                    isOn: Binding(
-                        get: { customizeAppIcon },
-                        set: { newValue in
-                            customizeAppIcon = newValue
-                            UserDefaults.standard.customizeAppIcon = newValue
-                        }
-                    )
-                )
-
-                divider
-
-                toggleRow(
-                    title: "Customize Provisioning Profile",
-                    subtitle: "Prompt to select a provisioning profile before installing",
-                    isOn: Binding(
-                        get: { customizeProvisioningProfile },
-                        set: { newValue in
-                            customizeProvisioningProfile = newValue
-                            UserDefaults.standard.customizeProvisioningProfile = newValue
-                        }
-                    )
-                )
-                
-                divider
-                
-                toggleRow(
-                    title: "Prefer Resigned IPA",
-                    subtitle: "Prefer IPA (speed) vs App (storage) efficiency",
-                    isOn: Binding(
-                        get: { preferResignedIPA },
-                        set: { newValue in
-                            pendingPreferIPAOngoing = newValue
-                            showPreferIPAToggleAlert = true
-                        }
-                    )
-                )
-                
-                divider
-                
-                toggleRow(title: "Export Resigned IPAs", isOn: Binding(
-                    get: { isExportResignedAppEnabled },
-                    set: { newValue in
-                        isExportResignedAppEnabled = newValue
-                        UserDefaults.standard.isExportResignedAppEnabled = newValue
-                    }
-                ))
-                
-                divider
-                
-                toggleRow(title: "Skip Uncopyable Backup Files", isOn: Binding(
-                    get: { skipNonCopyableFiles },
-                    set: { newValue in
-                        skipNonCopyableFiles = newValue
-                        UserDefaults.standard.skipNonCopyableBackupFiles = newValue
-                    }
-                ))
-                
-                divider
-                
-                toggleRow(
-                    title: "Prefer Sheet for Info.plist",
-                    subtitle: "Use sheet instead of dialog",
-                    isOn: Binding(
-                        get: { preferSheetForInfoPlistCustomization },
-                        set: { newValue in
-                            preferSheetForInfoPlistCustomization = newValue
-                            UserDefaults.standard.preferSheetForInfoPlistCustomization = newValue
-                        }
-                    )
-                )
-                .disabled(!customizeInfoPlist)
-                .opacity(!customizeInfoPlist ? 0.4 : 1.0)
-                
-                divider
-                
-                toggleRow(
-                    title: "Prefer Sheet for Entitlements",
-                    subtitle: "Use sheet instead of dialog",
-                    isOn: Binding(
-                        get: { preferSheetForEntitlementsCustomization },
-                        set: { newValue in
-                            preferSheetForEntitlementsCustomization = newValue
-                            UserDefaults.standard.preferSheetForEntitlementsCustomization = newValue
-                        }
-                    )
-                )
-                .disabled(!customizeEntitlements)
-                .opacity(!customizeEntitlements ? 0.4 : 1.0)
+            Picker("Customize Extensions", selection: customizeAppExtensionsBinding) {
+                ForEach(AppExtensionCustomization.allCases) { (option: AppExtensionCustomization) in
+                    Text(option.displayName).tag(option)
+                }
             }
-            .background(Color.settingsRowBackground)
-            .cornerRadius(14)
+            .pickerStyle(.menu)
+
+            Picker("Default Import Mode", selection: appImportSourceModeBinding) {
+                ForEach(AppImportSourceMode.allCases) { (option: AppImportSourceMode) in
+                    Text(option.displayName).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Toggle(isOn: Binding(
+                get: { isInstallConfirmationEnabled },
+                set: { newValue in
+                    isInstallConfirmationEnabled = newValue
+                    UserDefaults.standard.isInstallConfirmationEnabled = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Confirm App Installation")
+                    Text("Prompt for confirmation before installing or importing an app")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle(isOn: Binding(
+                get: { isClearCustomizationsOnUninstallEnabled },
+                set: { newValue in
+                    isClearCustomizationsOnUninstallEnabled = newValue
+                    UserDefaults.standard.isClearCustomizationsOnUninstallEnabled = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Clear Customizations on Uninstall")
+                    Text("Reset assigned profiles, custom certificates, and metadata when an app is deleted")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle(isOn: Binding(
+                get: { isAutoLaunchAppAfterInstallEnabled },
+                set: { newValue in
+                    isAutoLaunchAppAfterInstallEnabled = newValue
+                    UserDefaults.standard.isAutoLaunchAppAfterInstallEnabled = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-Launch App After Install")
+                    Text("Automatically open apps after installation completes")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle("Customize Entitlements", isOn: Binding(
+                get: { customizeEntitlements },
+                set: { newValue in
+                    customizeEntitlements = newValue
+                    UserDefaults.standard.customizeEntitlements = newValue
+                }
+            ))
+
+            Toggle(isOn: Binding(
+                get: { isFreeAccount ? true : autoFixAppGroupIDs },
+                set: { newValue in
+                    guard !isFreeAccount else { return }
+                    autoFixAppGroupIDs = newValue
+                    UserDefaults.standard.autoFixAppGroupIDs = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Auto-Fix AppGroup IDs")
+                    Text(isFreeAccount ? "Required for free developer accounts" : "Automatically fix App Group casing mismatches")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .disabled(isFreeAccount)
+
+            Toggle(isOn: Binding(
+                get: { customizeAppIcon },
+                set: { newValue in
+                    customizeAppIcon = newValue
+                    UserDefaults.standard.customizeAppIcon = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Customize App Icon")
+                    Text("Prompt to choose a custom icon before installing")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle(isOn: Binding(
+                get: { customizeProvisioningProfile },
+                set: { newValue in
+                    customizeProvisioningProfile = newValue
+                    UserDefaults.standard.customizeProvisioningProfile = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Customize Provisioning Profile")
+                    Text("Prompt to select a provisioning profile before installing")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle(isOn: Binding(
+                get: { preferResignedIPA },
+                set: { newValue in
+                    pendingPreferIPAOngoing = newValue
+                    showPreferIPAToggleAlert = true
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Prefer Resigned IPA")
+                    Text("Prefer IPA (speed) vs App (storage) efficiency")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Toggle("Export Resigned IPAs", isOn: Binding(
+                get: { isExportResignedAppEnabled },
+                set: { newValue in
+                    isExportResignedAppEnabled = newValue
+                    UserDefaults.standard.isExportResignedAppEnabled = newValue
+                }
+            ))
+
+            Toggle("Skip Uncopyable Backup Files", isOn: Binding(
+                get: { skipNonCopyableFiles },
+                set: { newValue in
+                    skipNonCopyableFiles = newValue
+                    UserDefaults.standard.skipNonCopyableBackupFiles = newValue
+                }
+            ))
+
+            Toggle(isOn: Binding(
+                get: { preferSheetForInfoPlistCustomization },
+                set: { newValue in
+                    preferSheetForInfoPlistCustomization = newValue
+                    UserDefaults.standard.preferSheetForInfoPlistCustomization = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Prefer Sheet for Info.plist")
+                    Text("Use sheet instead of dialog")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .disabled(!customizeInfoPlist)
+            .opacity(!customizeInfoPlist ? 0.4 : 1.0)
+
+            Toggle(isOn: Binding(
+                get: { preferSheetForEntitlementsCustomization },
+                set: { newValue in
+                    preferSheetForEntitlementsCustomization = newValue
+                    UserDefaults.standard.preferSheetForEntitlementsCustomization = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Prefer Sheet for Entitlements")
+                    Text("Use sheet instead of dialog")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .disabled(!customizeEntitlements)
+            .opacity(!customizeEntitlements ? 0.4 : 1.0)
+        } header: {
+            Text("GENERAL")
         }
-    }
-
-
-
-    private var divider: some View {
-        Rectangle()
-            .fill(Color.settingsDivider)
-            .frame(height: 0.5)
-            .padding(.horizontal, 16)
     }
 
     private func exportWireGuardConfig() {
