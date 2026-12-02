@@ -17,6 +17,13 @@ public class RefreshAttempt: BaseEntity
     @NSManaged public var isSuccess: Bool
     @NSManaged public var errorDescription: String?
     
+    private static let dateFormatter: DateFormatter = {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .long
+        dateFormatter.timeStyle = .none
+        return dateFormatter
+    }()
+    
     private override init(entity: NSEntityDescription, insertInto context: NSManagedObjectContext?)
     {
         super.init(entity: entity, insertInto: context)
@@ -55,5 +62,13 @@ public extension RefreshAttempt
     @nonobjc class func fetchRequest() -> NSFetchRequest<RefreshAttempt>
     {
         return NSFetchRequest<RefreshAttempt>(entityName: "RefreshAttempt")
+    }
+    
+    // Same day-grouping key the error log uses, so the refresh
+    // attempts page can group its rows into per-day cards.
+    @objc
+    var localizedDateString: String {
+        let localizedDateString = RefreshAttempt.dateFormatter.string(from: self.date)
+        return localizedDateString
     }
 }
