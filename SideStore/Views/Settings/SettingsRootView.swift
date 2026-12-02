@@ -569,7 +569,10 @@ struct SettingsRootView: View
                 // would render in English), and Chinese passes through
                 // the translator unchanged.
                 self.accountRow(title: "团队", value: self.coordinator.accountTeamID)
-                self.accountRow(title: NSLocalizedString("Email", comment: ""), value: self.coordinator.accountEmail)
+                // Ann's fork: Chinese literal on purpose, same as the
+                // team row above — the table renders "Email" as
+                // 电子邮箱, and she wants the short form 邮箱.
+                self.accountRow(title: "邮箱", value: self.coordinator.accountEmail)
                 self.accountRow(title: NSLocalizedString("Type", comment: ""), value: self.coordinator.accountType)
 
                 if self.coordinator.verificationStatus != .completed
