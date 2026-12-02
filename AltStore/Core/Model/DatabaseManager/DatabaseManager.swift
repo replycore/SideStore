@@ -480,6 +480,66 @@ public class DatabaseManager: @unchecked Sendable
                 installedApp.expirationDate = cachedExpirationDate
             }
             
+            // Ann's fork (2026-12-03): two-part cleanup for the
+            // phantom update card the host app kept showing at
+            // launch — it offered the very build already
+            // installed, with either a fully populated card or
+            // an unconfigured placeholder card, and vanished
+            // after a manual refresh.
+            //
+            // Part 1: duplicate self records. The keeper is the
+            // record reconcile just maintained above (the one
+            // the host StoreApp's installedApp points at). Any
+            // OTHER InstalledApp claiming the same host — same
+            // original bundle ID, or filed under the running
+            // bundle's resigned ID — is a leftover from an older
+            // install era. Nothing reads it except the updates
+            // fetch, which scans every record, so the stale one
+            // gets to report a phantom update. Log the survey,
+            // then delete the extras.
+            let hostRecords = InstalledApp.all(satisfying: NSPredicate(format: "%K IN %@ OR %K == %@",
+                                                                       #keyPath(InstalledApp.bundleIdentifier), [StoreApp.altstoreAppID, localAppBundle.bundleIdentifier],
+                                                                       #keyPath(InstalledApp.resignedBundleIdentifier), localAppBundle.bundleIdentifier),
+                                               in: context)
+            let extraRecords = hostRecords.filter { $0 != installedApp }
+            if !extraRecords.isEmpty
+            {
+                debugLog("[DatabaseManager] vaeann cleanup: \(hostRecords.count) InstalledApp record(s) claim the host app; deleting \(extraRecords.count) leftover(s):")
+                for record in extraRecords
+                {
+                    debugLog("[DatabaseManager] vaeann cleanup: • bundleID: '\(record.bundleIdentifier)' resigned: '\(record.resignedBundleIdentifier)' version: '\(record.version)' isActive: \(record.isActive) — DELETE")
+                    context.delete(record)
+                }
+            }
+            
+            // Part 2: the stored hasUpdate flag. The data model
+            // still carries hasUpdate as a stored column (an
+            // upstream leftover), while the class computes the
+            // same-named property live — and nothing writes the
+            // column anymore. The updates fetch is a database
+            // query, so it reads the stale column rather than
+            // the live value the detail page uses. Rewrite the
+            // column from the live computation for every record
+            // (primitive accessors write the column directly,
+            // bypassing the computed property), so the list's
+            // first read at launch matches the detail page.
+            var correctedFlags = 0
+            for record in InstalledApp.all(in: context)
+            {
+                let stored = (record.primitiveValue(forKey: "hasUpdate") as? NSNumber)?.boolValue ?? false
+                let live = record.hasUpdate
+                if stored != live
+                {
+                    debugLog("[DatabaseManager] vaeann cleanup: stored hasUpdate for '\(record.bundleIdentifier)' was \(stored), live value is \(live) — correcting.")
+                    record.setPrimitiveValue(NSNumber(value: live), forKey: "hasUpdate")
+                    correctedFlags += 1
+                }
+            }
+            if correctedFlags > 0
+            {
+                debugLog("[DatabaseManager] vaeann cleanup: corrected stored hasUpdate on \(correctedFlags) record(s).")
+            }
+            
             try context.save()
         }
         
