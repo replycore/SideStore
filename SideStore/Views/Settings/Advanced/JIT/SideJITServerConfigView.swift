@@ -72,6 +72,7 @@ enum SideJITDiagnosticAction: Equatable {
 }
 
 struct SideJITServerConfigView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var isServerEnabled: Bool = UserDefaults.standard.isSideJITServerEnabled
     @State private var customAddress: String = UserDefaults.standard.textInputSideJITServerurl ?? ""
     @State private var resolvedAddress: String = ""
@@ -118,9 +119,9 @@ struct SideJITServerConfigView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         .frame(width: 32, height: 32)
-                        .background(Color.accentColor.opacity(0.15))
+                        .background(Color(uiColor: themeManager.primaryColor).opacity(0.15))
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     
                     VStack(alignment: .leading, spacing: 2) {
@@ -366,7 +367,7 @@ struct SideJITServerConfigView: View {
             .foregroundColor(.primary)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(Capsule().fill(Color.accentColor))
+            .background(Capsule().fill(Color(uiColor: themeManager.primaryColor)))
             .padding(.bottom, 16)
     }
     

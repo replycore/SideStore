@@ -10,6 +10,7 @@ import SwiftUI
 import SideSign
 
 struct AppIDsListView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject var viewModel: DeveloperServicesViewModel
     weak var presentingViewController: UIViewController?
 
@@ -61,8 +62,8 @@ struct AppIDsListView: View {
                                             .font(.caption2)
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
-                                            .background(Color.accentColor.opacity(0.15))
-                                            .foregroundColor(.accentColor)
+                                            .background(Color(uiColor: themeManager.primaryColor).opacity(0.15))
+                                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                             .cornerRadius(6)
                                     }
                                 }

@@ -10,6 +10,7 @@ import SwiftUI
 import SideSign
 
 struct ProfilePortalDetailView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let profile: ALTListedProvisioningProfile
     @ObservedObject var viewModel: DeveloperServicesViewModel
     weak var presentingViewController: UIViewController?
@@ -130,7 +131,7 @@ struct ProfilePortalDetailView: View {
                                 Spacer()
                                 if selectedCertificateIDs.contains(certID) {
                                     Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
+                                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 }
                             }
                         }
@@ -194,7 +195,7 @@ struct ProfilePortalDetailView: View {
                                 Spacer()
                                 if isSelected {
                                     Image(systemName: "checkmark")
-                                        .foregroundColor(.accentColor)
+                                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 }
                             }
                         }

@@ -96,6 +96,7 @@ struct CertificatesListView: View {
 }
 
 private struct CertGroupHeaderView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let group: GroupedCertificates
     @ObservedObject var viewModel: CertificatesViewModel
     #if os(tvOS)
@@ -135,7 +136,7 @@ private struct CertGroupHeaderView: View {
                     }
                 }
             } label: {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(.accentColor)
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(Color(uiColor: themeManager.primaryColor))
             }
             Menu {
                 Picker("Group By", selection: $viewModel.currentGroup) {
@@ -144,13 +145,13 @@ private struct CertGroupHeaderView: View {
                     }
                 }
             } label: {
-                Image(systemName: "rectangle.3.group").font(.system(size: 13)).foregroundColor(.accentColor)
+                Image(systemName: "rectangle.3.group").font(.system(size: 13)).foregroundColor(Color(uiColor: themeManager.primaryColor))
             }
             #else
             SwiftUI.Button {
                 showSortDialog = true
             } label: {
-                Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(.accentColor)
+                Image(systemName: "arrow.up.arrow.down").font(.system(size: 13)).foregroundColor(Color(uiColor: themeManager.primaryColor))
             }
             .confirmationDialog("Sort Certificates", isPresented: $showSortDialog) {
                 ForEach(SortOption.allCases) { option in
@@ -163,7 +164,7 @@ private struct CertGroupHeaderView: View {
             SwiftUI.Button {
                 showGroupDialog = true
             } label: {
-                Image(systemName: "rectangle.3.group").font(.system(size: 13)).foregroundColor(.accentColor)
+                Image(systemName: "rectangle.3.group").font(.system(size: 13)).foregroundColor(Color(uiColor: themeManager.primaryColor))
             }
             .confirmationDialog("Group Certificates", isPresented: $showGroupDialog) {
                 ForEach(GroupOption.allCases) { option in
@@ -178,7 +179,7 @@ private struct CertGroupHeaderView: View {
             } label: {
                 Image(systemName: viewModel.isSectionHideActive ? "eye.slash" : "eye")
                     .font(.subheadline)
-                    .foregroundColor(viewModel.isGlobalHideActive ? .gray : .accentColor)
+                    .foregroundColor(viewModel.isGlobalHideActive ? .gray : Color(uiColor: themeManager.primaryColor))
             }
             .buttonStyle(.plain)
             .disabled(viewModel.isGlobalHideActive)

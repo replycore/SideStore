@@ -16,6 +16,7 @@ public enum EntitlementsCustomizationStyle {
 }
 
 public struct EntitlementsCustomizationCoreView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     public let style: EntitlementsCustomizationStyle
     @StateObject private var viewModel: EntitlementsCustomizationViewModel
     @State private var expandedItemIDs: Set<String> = []
@@ -194,7 +195,7 @@ public struct EntitlementsCustomizationCoreView: View {
                     .font(.system(size: 16, weight: .bold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(Color.accentColor)
+                    .background(Color(uiColor: themeManager.primaryColor))
                     .foregroundColor(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
@@ -520,7 +521,7 @@ public struct EntitlementsCustomizationCoreView: View {
                     }) {
                         Image(systemName: "plus.circle.fill")
                             .font(.system(size: 18))
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     }
                     .disabled(viewModel.newArrayItemText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
@@ -615,7 +616,7 @@ public struct EntitlementsCustomizationCoreView: View {
                 .foregroundColor(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Color.accentColor)
+                .background(Color(uiColor: themeManager.primaryColor))
                 .clipShape(Capsule())
             }
             .buttonStyle(BorderlessButtonStyle())
@@ -637,7 +638,7 @@ public struct EntitlementsCustomizationCoreView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 48)
             .background(Color(UIColor.secondarySystemGroupedBackground))
-            .foregroundColor(.accentColor)
+            .foregroundColor(Color(uiColor: themeManager.primaryColor))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(.horizontal, 16)

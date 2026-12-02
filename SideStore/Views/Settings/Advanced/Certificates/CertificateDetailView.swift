@@ -32,6 +32,7 @@ struct DeveloperPortalMetadata {
 }
 
 struct CertificateDetailView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let certificate: ALTX509Certificate
     let portalMetadata: DeveloperPortalMetadata?
     @ObservedObject var viewModel: CertificatesViewModel
@@ -130,7 +131,7 @@ struct CertificateDetailView: View {
                                     .foregroundColor(.secondary)
                             }
                             ProgressView(value: stats.progress)
-                                .tint(.accentColor)
+                                .tint(Color(uiColor: themeManager.primaryColor))
                         }
                         
                         detailRow(title: "Validity Days", value: "Total: \(stats.totalDays), Elapsed: \(stats.elapsedDays), Remaining: \(stats.remainingDays)")
@@ -160,7 +161,7 @@ struct CertificateDetailView: View {
                             } label: {
                                 Image(systemName: copiedFingerprintSHA1 ? "checkmark" : "doc.on.doc")
                                     .font(.footnote)
-                                    .foregroundColor(copiedFingerprintSHA1 ? .green : .accentColor)
+                                    .foregroundColor(copiedFingerprintSHA1 ? .green : Color(uiColor: themeManager.primaryColor))
                             }
                             .buttonStyle(.plain)
                             #endif
@@ -193,7 +194,7 @@ struct CertificateDetailView: View {
                             } label: {
                                 Image(systemName: copiedFingerprintSHA256 ? "checkmark" : "doc.on.doc")
                                     .font(.footnote)
-                                    .foregroundColor(copiedFingerprintSHA256 ? .green : .accentColor)
+                                    .foregroundColor(copiedFingerprintSHA256 ? .green : Color(uiColor: themeManager.primaryColor))
                             }
                             .buttonStyle(.plain)
                             #endif
@@ -228,7 +229,7 @@ struct CertificateDetailView: View {
                                 showPrivateKey.toggle()
                             } label: {
                                 Image(systemName: showPrivateKey ? "eye.slash" : "eye")
-                                    .foregroundColor(.accentColor)
+                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             }
                             .buttonStyle(.plain)
                             
@@ -241,7 +242,7 @@ struct CertificateDetailView: View {
                                 }
                             } label: {
                                 Image(systemName: copiedPrivateKey ? "checkmark" : "doc.on.doc")
-                                    .foregroundColor(copiedPrivateKey ? .green : .accentColor)
+                                    .foregroundColor(copiedPrivateKey ? .green : Color(uiColor: themeManager.primaryColor))
                             }
                             .buttonStyle(.plain)
                             .padding(.leading, 12)
@@ -284,7 +285,7 @@ struct CertificateDetailView: View {
                                 }
                             } label: {
                                 Image(systemName: copiedPEM ? "checkmark" : "doc.on.doc")
-                                    .foregroundColor(copiedPEM ? .green : .accentColor)
+                                    .foregroundColor(copiedPEM ? .green : Color(uiColor: themeManager.primaryColor))
                             }
                             .buttonStyle(.plain)
                             #endif
@@ -376,7 +377,7 @@ struct CertificateDetailView: View {
                 } label: {
                     Image(systemName: isCopied.wrappedValue ? "checkmark" : "doc.on.doc")
                         .font(.footnote)
-                        .foregroundColor(isCopied.wrappedValue ? .green : .accentColor)
+                        .foregroundColor(isCopied.wrappedValue ? .green : Color(uiColor: themeManager.primaryColor))
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 8)

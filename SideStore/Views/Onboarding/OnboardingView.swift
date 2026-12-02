@@ -11,6 +11,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct OnboardingView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     var onFinish: (() -> Void)? = nil
     @State private var currentStep = 0
     private let totalSteps = 5
@@ -66,7 +67,7 @@ struct OnboardingView: View {
             HStack(spacing: 6) {
                 ForEach(0 ..< totalSteps, id: \.self) { index in
                     Circle()
-                        .fill(index == currentStep ? Color.accentColor : Color.primary.opacity(0.18))
+                        .fill(index == currentStep ? Color(uiColor: themeManager.primaryColor) : Color.primary.opacity(0.18))
                         .frame(width: 6, height: 6)
                 }
             }
@@ -80,7 +81,7 @@ struct OnboardingView: View {
                     SwiftUI.Button(action: { currentStep -= 1 }) {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             .frame(width: 32, height: 32)
                     }
                     Spacer()
@@ -98,6 +99,7 @@ struct OnboardingView: View {
 }
 
 private struct WelcomeStep: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let onNext: () -> Void
     @State private var isBreathing = false
 
@@ -164,7 +166,7 @@ private struct WelcomeStep: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.accentColor)
+                    .background(Color(uiColor: themeManager.primaryColor))
                     .cornerRadius(14)
             }
             .frame(maxWidth: 420)
@@ -192,6 +194,7 @@ private struct WelcomeStep: View {
 }
 
 private struct PairingFileStep: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let onNext: () -> Void
     @State private var hasPairingFile = PairingFileManager.shared.hasPairingFile()
     @State private var isShowingFilePicker = false
@@ -207,7 +210,7 @@ private struct PairingFileStep: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 80, height: 80)
-                .foregroundColor(hasPairingFile ? .green : .accentColor)
+                .foregroundColor(hasPairingFile ? .green : Color(uiColor: themeManager.primaryColor))
                 .animation(.easeInOut, value: hasPairingFile)
 
             VStack(spacing: 8) {
@@ -245,7 +248,7 @@ private struct PairingFileStep: View {
                                 : NSLocalizedString("Select Pairing File", comment: ""))
                         }
                         .font(.headline)
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(.ultraThinMaterial)
@@ -257,7 +260,7 @@ private struct PairingFileStep: View {
                     }) {
                         Text(NSLocalizedString("How do I get a pairing file?", comment: ""))
                             .font(.footnote)
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     }
                 #endif
 
@@ -281,7 +284,7 @@ private struct PairingFileStep: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(hasPairingFile ? Color.accentColor : Color.gray.opacity(0.4))
+                        .background(hasPairingFile ? Color(uiColor: themeManager.primaryColor) : Color.gray.opacity(0.4))
                         .cornerRadius(14)
                 }
                 .disabled(!hasPairingFile)
@@ -324,6 +327,7 @@ private struct PairingFileStep: View {
 }
 
 private struct LocalDevVPNStep: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let onNext: () -> Void
     @State private var isConnected = false
     @State private var errorMessage: String? = nil
@@ -353,7 +357,7 @@ private struct LocalDevVPNStep: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 80, height: 80)
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
 
                 if isConnected {
@@ -401,7 +405,7 @@ private struct LocalDevVPNStep: View {
                             Text(NSLocalizedString("Verify VPN", comment: ""))
                         }
                         .font(.headline)
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .background(.ultraThinMaterial)
@@ -429,7 +433,7 @@ private struct LocalDevVPNStep: View {
                                     Text(NSLocalizedString("Get LocalDevVPN on App Store", comment: ""))
                                 }
                                 .font(.subheadline.weight(.medium))
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             }
                         }
                     }
@@ -448,7 +452,7 @@ private struct LocalDevVPNStep: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(isConnected ? Color.accentColor : Color.gray.opacity(0.4))
+                        .background(isConnected ? Color(uiColor: themeManager.primaryColor) : Color.gray.opacity(0.4))
                         .cornerRadius(14)
                 }
                 .disabled(!isConnected)
@@ -526,6 +530,7 @@ private struct LocalDevVPNStep: View {
 }
 
 private struct AppleIDStep: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let onNext: () -> Void
     @State private var isAuthenticated = AuthManager.shared.isAuthenticated
     @State private var isSigningIn = false
@@ -539,7 +544,7 @@ private struct AppleIDStep: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(width: 80, height: 80)
-                .foregroundColor(isAuthenticated ? .green : .accentColor)
+                .foregroundColor(isAuthenticated ? .green : Color(uiColor: themeManager.primaryColor))
                 .animation(.easeInOut, value: isAuthenticated)
 
             VStack(spacing: 8) {
@@ -598,7 +603,7 @@ private struct AppleIDStep: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.accentColor)
+                    .background(Color(uiColor: themeManager.primaryColor))
                     .cornerRadius(12)
                 }
                 .disabled(isSigningIn)
@@ -623,7 +628,7 @@ private struct AppleIDStep: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(isAuthenticated ? Color.accentColor : Color.gray.opacity(0.4))
+                        .background(isAuthenticated ? Color(uiColor: themeManager.primaryColor) : Color.gray.opacity(0.4))
                         .cornerRadius(14)
                 }
                 .disabled(!isAuthenticated && !isSigningIn)
@@ -643,6 +648,7 @@ private struct AppleIDStep: View {
 }
 
 private struct CompleteStep: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let onFinish: () -> Void
 
     private var hasPairingFile: Bool {
@@ -707,7 +713,7 @@ private struct CompleteStep: View {
                     .foregroundColor(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Color.accentColor)
+                    .background(Color(uiColor: themeManager.primaryColor))
                     .cornerRadius(14)
             }
             .frame(maxWidth: 420)

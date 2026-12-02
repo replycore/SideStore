@@ -235,6 +235,7 @@ final class AnisetteViewModel: ObservableObject {
 }
 
 struct AnisetteServersView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @Environment(\.presentationMode) var presentationMode
     @StateObject private var viewModel = AnisetteViewModel()
     @State private var selectedServerURL: String = ""
@@ -365,7 +366,7 @@ struct AnisetteServersView: View {
                                 if selectedServerURL == item.address {
                                     Image(systemName: "checkmark")
                                         .font(.body.weight(.semibold))
-                                        .foregroundColor(.accentColor)
+                                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 }
                             }
                             .opacity(item.isHidden ? 0.6 : 1.0)

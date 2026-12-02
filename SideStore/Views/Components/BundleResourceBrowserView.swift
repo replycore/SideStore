@@ -134,6 +134,7 @@ struct BundleResourceBrowserView: View {
 // MARK: - Bundle Item Row
 
 struct BundleItemRow: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let item: BundleItem
     var isSelecting: Bool = false
     var isSelected: Bool = false
@@ -166,9 +167,9 @@ struct BundleItemRow: View {
                 Image(systemName: selected ? "checkmark.circle.fill" : (item.isDirectory ? "minus.circle" : "circle"))
                     .font(.system(size: 22))
                     #if !os(tvOS)
-                    .foregroundColor(selected ? .accentColor : (item.isDirectory ? Color(.systemGray3) : Color(.systemGray2)))
+                    .foregroundColor(selected ? Color(uiColor: themeManager.primaryColor) : (item.isDirectory ? Color(.systemGray3) : Color(.systemGray2)))
                     #else
-                    .foregroundColor(selected ? .accentColor : (item.isDirectory ? Color.gray.opacity(0.6) : Color.gray))
+                    .foregroundColor(selected ? Color(uiColor: themeManager.primaryColor) : (item.isDirectory ? Color.gray.opacity(0.6) : Color.gray))
                     #endif
                     .frame(width: 28)
             } else {

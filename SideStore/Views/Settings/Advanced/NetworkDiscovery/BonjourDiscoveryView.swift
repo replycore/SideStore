@@ -14,6 +14,7 @@ import Network
 // Entry point: discovers and lists browsable Bonjour domains.
 // Tapping a domain navigates to its service types.
 struct BonjourDiscoveryView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = BonjourDiscoveryViewModel()
     @State private var selectedDomain: String? = nil
     @State private var isAutoRefreshEnabled = true
@@ -186,7 +187,7 @@ struct BonjourDiscoveryView: View {
                         } label: {
                             HStack {
                                 Image(systemName: "globe")
-                                    .foregroundColor(.accentColor)
+                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                     .frame(width: 28)
                                 Text(domain)
                                     .font(.body)
@@ -458,6 +459,7 @@ struct ServiceTypesView: View {
 // Lists all discovered instances of a specific service type.
 // Tapping an instance navigates to its resolved details.
 struct ServiceInstancesView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let serviceType: String
     let domain: String
     let friendlyName: String?
@@ -643,7 +645,7 @@ struct ServiceInstancesView: View {
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "desktopcomputer")
-                                    .foregroundColor(.accentColor)
+                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                     .frame(width: 28)
                                 
                                 Text(instance.name)
@@ -686,6 +688,7 @@ struct ServiceInstancesView: View {
 
 // Shows full resolved details of a service: hostname, port, IP addresses, TXT records.
 struct ServiceDetailView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let service: DiscoveredService
     @ObservedObject var viewModel: BonjourDiscoveryViewModel
     let autoRefreshEnabled: Bool
@@ -860,7 +863,7 @@ struct ServiceDetailView: View {
                 VStack(alignment: .center, spacing: 8) {
                     Image(systemName: "bonjour")
                         .font(.system(size: 36))
-                        .foregroundColor(.accentColor)
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     
                     Text(resolved.name)
                         .font(.headline)
@@ -1001,7 +1004,7 @@ struct ServiceDetailView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(rec.recordType)
                             .font(.caption.weight(.bold))
-                            .foregroundColor(.accentColor)
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Text(rec.content)
                             .font(.system(.caption, design: .monospaced))
                             .foregroundColor(.secondary)
@@ -1101,7 +1104,7 @@ struct ServiceDetailView: View {
             .padding(.vertical, 10)
             .background(
                 Capsule()
-                    .fill(Color.accentColor)
+                    .fill(Color(uiColor: themeManager.primaryColor))
             )
             .padding(.bottom, 16)
     }

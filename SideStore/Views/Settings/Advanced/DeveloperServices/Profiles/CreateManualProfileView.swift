@@ -10,6 +10,7 @@ import SwiftUI
 import SideSign
 
 struct CreateManualProfileView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @ObservedObject var viewModel: DeveloperServicesViewModel
     weak var presentingViewController: UIViewController?
     @Environment(\.presentationMode) var presentationMode
@@ -165,7 +166,7 @@ struct CreateManualProfileView: View {
                                         Spacer()
                                         if selectedCertificateIDs.contains(certID) {
                                             Image(systemName: "checkmark")
-                                                .foregroundColor(.accentColor)
+                                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                         }
                                     }
                                 }
@@ -222,7 +223,7 @@ struct CreateManualProfileView: View {
                                             Spacer()
                                             if selectedDeviceIDs.contains(devID) {
                                                 Image(systemName: "checkmark")
-                                                    .foregroundColor(.accentColor)
+                                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                             }
                                         }
                                     }

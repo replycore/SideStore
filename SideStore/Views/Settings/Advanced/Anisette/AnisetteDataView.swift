@@ -273,6 +273,7 @@ class AnisetteDataViewModel: ObservableObject {
 }
 
 struct AnisetteDataView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = AnisetteDataViewModel()
     @State private var showingResetAlert = false
     @State private var showingFileImporter = false
@@ -453,7 +454,7 @@ struct AnisetteDataView: View {
                                         Text(isCopiedServer ? "Copied" : "Copy")
                                     }
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundColor(isCopiedServer ? .green : .accentColor)
+                                    .foregroundColor(isCopiedServer ? .green : Color(uiColor: themeManager.primaryColor))
                                 }
                             }
 

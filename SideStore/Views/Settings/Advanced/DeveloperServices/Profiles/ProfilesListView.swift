@@ -148,6 +148,7 @@ struct ProfilesListView: View {
 }
 
 private struct ProfileRow: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let profile: ALTListedProvisioningProfile
     let formatDate: (Date) -> String
 
@@ -199,8 +200,8 @@ private struct ProfileRow: View {
                         .fontWeight(.medium)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(isTeam ? Color.blue.opacity(0.12) : Color.purple.opacity(0.12))
-                        .foregroundColor(isTeam ? .blue : .purple)
+                        .background(isTeam ? Color.blue.opacity(0.12) : Color(uiColor: themeManager.primaryColor).opacity(0.12))
+                        .foregroundColor(isTeam ? .blue : Color(uiColor: themeManager.primaryColor))
                         .cornerRadius(6)
                 }
             }

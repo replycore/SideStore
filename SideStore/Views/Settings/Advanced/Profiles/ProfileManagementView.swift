@@ -17,6 +17,7 @@ struct PendingProfileImport: Identifiable {
 }
 
 struct ProfileManagementView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     weak var presentingViewController: UIViewController?
 
     @StateObject private var viewModel = ProfileManagementViewModel()
@@ -134,7 +135,7 @@ struct ProfileManagementView: View {
                                     } label: {
                                         Label("Edit", systemImage: "pencil")
                                     }
-                                    .tint(.purple)
+                                    .tint(Color(uiColor: themeManager.primaryColor))
                                 }
                             }
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {

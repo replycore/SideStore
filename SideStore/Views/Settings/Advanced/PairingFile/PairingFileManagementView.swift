@@ -11,6 +11,7 @@ import UniformTypeIdentifiers
 import MinimuxerCommon
 
 struct PairingFileManagementView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @StateObject private var viewModel = PairingFileManagementViewModel()
 
     var body: some View {
@@ -306,7 +307,7 @@ struct PairingFileManagementView: View {
                 .cornerRadius(6)
 
             Image(systemName: "square.and.arrow.down")
-                .foregroundColor(.accentColor)
+                .foregroundColor(Color(uiColor: themeManager.primaryColor))
         }
     }
 

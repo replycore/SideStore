@@ -10,6 +10,7 @@ import SwiftUI
 import SideSign
 
 struct AppIDDetailView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let appID: ALTAppID
     @ObservedObject var viewModel: DeveloperServicesViewModel
     weak var presentingViewController: UIViewController?
@@ -91,7 +92,7 @@ struct AppIDDetailView: View {
                                 Spacer()
                                 if selectedGroupIDs.contains(group.identifier) {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.accentColor)
+                                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                         .imageScale(.large)
                                 } else {
                                     Image(systemName: "circle")

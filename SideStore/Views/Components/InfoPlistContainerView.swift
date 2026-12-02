@@ -206,6 +206,7 @@ struct InfoPlistTreeView: View {
 }
 
 struct PlistNodeRow: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let node: PlistNode
     
     @State private var isCopied = false
@@ -282,7 +283,7 @@ struct PlistNodeRow: View {
             } label: {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                     .font(.subheadline)
-                    .foregroundColor(isCopied ? .green : .accentColor)
+                    .foregroundColor(isCopied ? .green : Color(uiColor: themeManager.primaryColor))
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
@@ -308,6 +309,7 @@ struct PlistNodeRow: View {
 
 // MARK: - Mode 1.5: Raw XML View
 struct InfoPlistRawXMLView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let plist: [String: any Sendable]
     
     @State private var isCopied = false
@@ -347,7 +349,7 @@ struct InfoPlistRawXMLView: View {
                             .font(.footnote)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(isCopied ? .green : .accentColor)
+                    .tint(isCopied ? .green : Color(uiColor: themeManager.primaryColor))
                     #endif
                 }
                 .padding(.horizontal)
@@ -399,6 +401,7 @@ struct InfoPlistRawXMLView: View {
 
 // MARK: - Mode 2: Raw JSON View
 struct InfoPlistRawView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let plist: [String: any Sendable]
     
     @State private var isCopied = false
@@ -438,7 +441,7 @@ struct InfoPlistRawView: View {
                             .font(.footnote)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(isCopied ? .green : .accentColor)
+                    .tint(isCopied ? .green : Color(uiColor: themeManager.primaryColor))
                     #endif
                 }
                 .padding(.horizontal)
@@ -512,6 +515,7 @@ struct InfoPlistRawView: View {
 
 // MARK: - Mode 3: Semantic View
 struct InfoPlistSemanticView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let plist: [String: any Sendable]
     
     @State private var searchQuery = ""
@@ -621,7 +625,7 @@ struct InfoPlistSemanticView: View {
                     ForEach(backgroundModes, id: \.self) { mode in
                         HStack {
                             Image(systemName: getBackgroundModeIcon(mode))
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 .frame(width: 24)
                             Text(mode)
                                 .font(.subheadline)
