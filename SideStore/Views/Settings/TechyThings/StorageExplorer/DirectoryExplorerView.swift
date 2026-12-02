@@ -650,7 +650,7 @@ private struct ItemRow: View {
             
             Image(systemName: item.isDirectory ? "folder.fill" : fileIcon(for: item.url))
                 .font(.title2)
-                .foregroundColor(item.isDirectory ? .blue : .secondary)
+                .foregroundColor(item.isDirectory ? .accentColor : .secondary)
             
             VStack(alignment: .leading, spacing: 2) {
                 if isTextWrapEnabled {

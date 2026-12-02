@@ -719,9 +719,7 @@ struct SettingsRootView: View
                 self.coordinator.addRefreshAppsShortcut()
             } label: {
                 Text(NSLocalizedString("Allow Siri To Refresh Apps…", comment: ""))
-                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
-            .tint(Color(uiColor: .systemBlue))
             #endif
 
             if self.showsDisableAppLimit
@@ -782,9 +780,7 @@ struct SettingsRootView: View
                 self.coordinator.clearCache()
             } label: {
                 Text(NSLocalizedString("Clear Data Cache…", comment: ""))
-                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
-            .tint(Color(uiColor: .systemBlue))
         } header: {
             Text(NSLocalizedString("TECHY THINGS", comment: ""))
         } footer: {
@@ -826,13 +822,10 @@ struct SettingsRootView: View
             HStack
             {
                 Text(role)
-                    .foregroundStyle(Color(uiColor: .systemBlue))
                 Spacer()
                 Text(name)
-                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
         }
-        .tint(Color(uiColor: .systemBlue))
     }
 
     // MARK: Beta Testing
@@ -900,9 +893,7 @@ struct SettingsRootView: View
                 self.coordinator.sendFeedback()
             } label: {
                 Text(NSLocalizedString("Send Feedback", comment: ""))
-                    .foregroundStyle(Color(uiColor: .systemBlue))
             }
-            .tint(Color(uiColor: .systemBlue))
 
             self.storyboardRow(title: NSLocalizedString("View Refresh Attempts", comment: ""), storyboardName: "Settings", identifier: "refreshAttemptsViewController")
 

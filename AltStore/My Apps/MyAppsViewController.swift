@@ -2058,6 +2058,7 @@ extension MyAppsViewController
                 headerView.layoutMargins.right = self.view.layoutMargins.right
                 
                 headerView.textLabel.text = NSLocalizedString("Inactive", comment: "") + " · \(self.inactiveAppsDataSource.itemCount)"
+                headerView.button.tintColor = .altPrimary
                 headerView.button.setTitle(nil, for: .normal)
                 headerView.button.setImage(UIImage(systemName: "questionmark.circle"), for: .normal)
                 headerView.button.addTarget(self, action: #selector(MyAppsViewController.presentInactiveAppsAlert), for: .primaryActionTriggered)
@@ -2069,6 +2070,11 @@ extension MyAppsViewController
             
         case .activeApps, .inactiveApps:
             let footerView = collectionView.dequeueReusableSupplementaryView(ofKind: UICollectionView.elementKindSectionFooter, withReuseIdentifier: "InstalledAppsFooter", for: indexPath) as! InstalledAppsCollectionFooterView
+            
+            // Ann wants the "View App IDs" button below the count
+            // label (not the remaining-count label itself) on the
+            // theme color.
+            footerView.button.tintColor = .altPrimary
             
             guard let team = self.activeTeam else { return footerView }
             switch team.type

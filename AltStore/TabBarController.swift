@@ -48,6 +48,30 @@ final class TabBarController: UITabBarController
         self.sourcesViewController = sourcesNavigationController.viewControllers.first as? SourcesViewController
 
         self.applySettingsTabPreference()
+        
+        self.applyThemeColor()
+        
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
+    }
+    
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        self.applyThemeColor()
+    }
+    
+    private func applyThemeColor()
+    {
+        // The tab bar otherwise keeps the storyboard's fixed brand
+        // purple; drive the selected-item tint and the tab badge
+        // color from the user theme instead.
+        self.tabBar.tintColor = .altPrimary
+        
+        for item in self.tabBar.items ?? []
+        {
+            item.badgeColor = .altPrimary
+        }
     }
     
     override func viewDidAppear(_ animated: Bool)

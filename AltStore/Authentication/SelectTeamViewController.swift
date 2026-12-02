@@ -22,6 +22,15 @@ final class SelectTeamViewController: UITableViewController
     }
     #endif
     
+    override func viewDidLoad()
+    {
+        super.viewDidLoad()
+        
+        // The storyboard pins this table's tint (checkmarks) to the
+        // fixed brand purple; use the user theme color instead.
+        self.tableView.tintColor = .altPrimary
+    }
+    
     override func numberOfSections(in tableView: UITableView) -> Int {
         return 1
     }

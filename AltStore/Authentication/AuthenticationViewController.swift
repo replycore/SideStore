@@ -31,6 +31,13 @@ final class AuthenticationViewController: UIViewController
     {
         super.viewDidLoad()
         
+        // The Authentication storyboard pins this flow's tints to
+        // the fixed brand purple; drive them from the user theme
+        // instead. This flow is presented fresh every time, so
+        // setting the tints here always picks up the current color.
+        self.navigationController?.navigationBar.tintColor = .altPrimary
+        self.navigationController?.view.tintColor = .altPrimary
+        
         // fetch anisette servers asap when loading Auth Screen (if list is empty)
         Task {
             if await AnisetteServersManager.shared.getActiveServerURLs().isEmpty {
