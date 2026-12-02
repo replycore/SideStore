@@ -49,16 +49,17 @@ final class InstalledAppsCollectionHeaderView: UICollectionReusableView
         fatalError("init(coder:) has not been implemented")
     }
     
-    /// Styles the button as a small filled pill (used for the
-    /// "Refresh All" action): theme-color fill with a white title,
-    /// matching the app's other filled pill buttons.
-    func applyPillStyle()
+    /// Styles the button as plain text (used for the "Refresh All"
+    /// action): no background fill, just the title in the theme
+    /// color. The title size stays at the 13pt semibold the
+    /// earlier filled-pill style used.
+    func applyTextStyle()
     {
-        self.button.backgroundColor = .altPrimary
-        self.button.setTitleColor(.white, for: .normal)
+        self.button.backgroundColor = nil
+        self.button.setTitleColor(.altPrimary, for: .normal)
         self.button.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        self.button.layer.cornerRadius = 12
-        self.button.layer.masksToBounds = true
-        self.button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 11, bottom: 0, right: 11)
+        self.button.layer.cornerRadius = 0
+        self.button.layer.masksToBounds = false
+        self.button.contentEdgeInsets = .zero
     }
 }

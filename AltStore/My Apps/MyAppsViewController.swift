@@ -98,6 +98,11 @@ class MyAppsViewController: UICollectionViewController
         // literal Chinese passes through untouched.
         self.navigationItem.title = "应用"
         self.tabBarItem.title = "应用"
+        // The tab bar actually displays the *navigation controller's*
+        // tab item (this page is embedded in one), so the shorter
+        // name must be set there too — setting only this controller's
+        // own item left the bottom menu showing 「我的应用」.
+        self.navigationController?.tabBarItem.title = "应用"
         
         #if !os(tvOS)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
@@ -2027,9 +2032,9 @@ extension MyAppsViewController
                 }
                 headerView.textLabel.text = baseTitle + " · \(self.activeAppsDataSource.itemCount)"
                 
-                headerView.applyPillStyle()
+                headerView.applyTextStyle()
                 headerView.button.isIndicatingActivity = false
-                headerView.button.activityIndicatorView.color = .white
+                headerView.button.activityIndicatorView.color = .altPrimary
                 headerView.button.setTitle(NSLocalizedString("Refresh All", comment: ""), for: .normal)
                 headerView.button.addTarget(self, action: #selector(MyAppsViewController.refreshAllApps(_:)), for: .primaryActionTriggered)
                 
