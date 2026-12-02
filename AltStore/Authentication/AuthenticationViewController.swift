@@ -37,6 +37,13 @@ final class AuthenticationViewController: UIViewController
         // setting the tints here always picks up the current color.
         self.navigationController?.navigationBar.tintColor = .altPrimary
         self.navigationController?.view.tintColor = .altPrimary
+        // The nav-level tints above don't reach the sign-in button:
+        // the storyboard's tint pin sits closer to it, so the pill
+        // (its background and the "Authenticated" checkmark both
+        // render in the button's own tint) stayed brand purple.
+        // Pin the scene's view and the button itself to the theme.
+        self.view.tintColor = .altPrimary
+        self.signInButton.tintColor = .altPrimary
         
         // fetch anisette servers asap when loading Auth Screen (if list is empty)
         Task {
