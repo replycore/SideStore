@@ -210,6 +210,7 @@ struct UserCustomizationsView: View {
                     Spacer()
                     SwiftUI.Button(action: { exportWireGuardConfig() }) {
                         Image(systemName: "square.and.arrow.up")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     }
                 }
 
@@ -247,6 +248,7 @@ struct UserCustomizationsView: View {
                     }) {
                         HStack {
                             Text(backend.rawValue)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             Spacer()
                             if selectedBackend == backend {
                                 Image(systemName: "checkmark")
@@ -276,6 +278,7 @@ struct UserCustomizationsView: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(mode.displayName)
+                                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 Text(mode.subtitle)
                                     .font(.system(size: 13))
                                     .foregroundColor(.secondary.opacity(isBackgroundServiceEnabled ? 1.0 : 0.5))
@@ -294,7 +297,6 @@ struct UserCustomizationsView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle("User Customizations")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)
@@ -408,6 +410,7 @@ struct UserCustomizationsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Turn On Cellular Shortcut")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Text("Name of the shortcut in Apple Shortcuts app")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
@@ -422,6 +425,7 @@ struct UserCustomizationsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Turn Off Cellular Shortcut")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Text("Name of the shortcut in Apple Shortcuts app")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
@@ -436,6 +440,7 @@ struct UserCustomizationsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Turn On Base Delay")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Text("Base wait time after turning on data (seconds, ≥ 0)")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
@@ -450,6 +455,7 @@ struct UserCustomizationsView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Turn Off Base Delay")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Text("Base wait time after turning off data (seconds, ≥ 0)")
                             .font(.system(size: 12))
                             .foregroundColor(.secondary)
@@ -598,6 +604,7 @@ struct UserCustomizationsView: View {
                 }
             }
             .pickerStyle(.menu)
+            .tint(Color(uiColor: themeManager.primaryColor))
 
             Picker("Default Import Mode", selection: appImportSourceModeBinding) {
                 ForEach(AppImportSourceMode.allCases) { (option: AppImportSourceMode) in
@@ -605,6 +612,7 @@ struct UserCustomizationsView: View {
                 }
             }
             .pickerStyle(.menu)
+            .tint(Color(uiColor: themeManager.primaryColor))
 
             Toggle(isOn: Binding(
                 get: { isInstallConfirmationEnabled },

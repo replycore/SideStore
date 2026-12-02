@@ -127,16 +127,20 @@ struct DeveloperOptionsView: View {
                 SwiftUI.Button(action: { triggerReloadAllWidgets() }) {
                     #if !os(tvOS)
                     Text("Reload All Widgets")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     #else
                     Text("Reload Top Shelf")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     #endif
                 }
 
                 SwiftUI.Button(action: { triggerRotateWidgetLog() }) {
                     #if !os(tvOS)
                     Text("Rotate Widget Log")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     #else
                     Text("Rotate Top Shelf Log")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     #endif
                 }
             } header: {
@@ -151,6 +155,7 @@ struct DeveloperOptionsView: View {
                 SwiftUI.Button(action: { exportDatabase() }) {
                     HStack {
                         Text("Export Database")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Spacer()
                         if isExportingDB {
                             ProgressView()
@@ -189,10 +194,12 @@ struct DeveloperOptionsView: View {
             Section {
                 SwiftUI.Button(action: { triggerStartEMProxy() }) {
                     Text("Start EMProxy")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
 
                 SwiftUI.Button(action: { triggerStopEMProxy() }) {
                     Text("Stop EMProxy")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
 
                 Toggle("Show WireGuard Settings", isOn: Binding(
@@ -209,10 +216,12 @@ struct DeveloperOptionsView: View {
             Section {
                 SwiftUI.Button(action: { triggerStartBackgroundService() }) {
                     Text("Start Background Service")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
 
                 SwiftUI.Button(action: { triggerStopBackgroundService() }) {
                     Text("Stop Background Service")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
             } header: {
                 Text("BACKGROUND SERVICE")
@@ -243,6 +252,7 @@ struct DeveloperOptionsView: View {
                     minimuxerSetDeviceProbeTimeout(defaultTimeout)
                 }) {
                     Text("Use Default (\(AppConstants.Minimuxer.defaultTCPProbeTimeoutMs) ms)")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
             } header: {
                 Text("DEVICE (TCP) PROBE TIMEOUT")
@@ -272,6 +282,7 @@ struct DeveloperOptionsView: View {
             Section {
                 SwiftUI.Button(action: { showImportAccountPicker() }) {
                     Text("Import Account JSON")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
 
                 SwiftUI.Button(action: {
@@ -288,6 +299,7 @@ struct DeveloperOptionsView: View {
                     }
                 }) {
                     Text("Export Account JSON")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
             } header: {
                 Text("ACCOUNT MANAGEMENT")
@@ -302,6 +314,7 @@ struct DeveloperOptionsView: View {
                 }) {
                     HStack {
                         Text("Dump Provisioning Profiles")
+                            .foregroundColor(Color(uiColor: themeManager.primaryColor))
                         Spacer()
                         if isDumpingProfiles {
                             ProgressView()
@@ -317,6 +330,7 @@ struct DeveloperOptionsView: View {
             Section {
                 SwiftUI.Button(action: { showOnboardingSheet = true }) {
                     Text("Replay Onboarding")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
                 .sheet(isPresented: $showOnboardingSheet) {
                     OnboardingView(onFinish: {
@@ -333,13 +347,13 @@ struct DeveloperOptionsView: View {
                     }
                 }) {
                     Text("Reset Onboarding State")
+                        .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
             } header: {
                 Text("ONBOARDING")
             }
         }
         .listStyle(.insetGrouped)
-        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle("Developer Options")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)

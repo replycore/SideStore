@@ -462,7 +462,6 @@ extension SettingsRootCoordinator: INUIAddVoiceShortcutViewControllerDelegate
 struct SettingsRootView: View
 {
     @ObservedObject var coordinator: SettingsRootCoordinator
-    @ObservedObject private var themeManager = ThemeManager.shared
 
     @AppStorage("isBackgroundRefreshEnabled") private var isBackgroundRefreshEnabled: Bool = false
     @AppStorage("isIdleTimeoutDisableEnabled") private var isIdleTimeoutDisableEnabled: Bool = false
@@ -541,7 +540,6 @@ struct SettingsRootView: View
             self.footerSection
         }
         .listStyle(.insetGrouped)
-        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle(NSLocalizedString("Settings", comment: ""))
         .onAppear
         {
