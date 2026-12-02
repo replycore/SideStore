@@ -516,7 +516,6 @@ struct SettingsRootView: View
         List
         {
             self.accountSection
-            self.patreonSection
             // Ann's fork: the DISPLAY section's only row is
             // Change App Icon, which cannot work inside the
             // LiveContainer combined app (it errors), so the
@@ -526,9 +525,7 @@ struct SettingsRootView: View
                 self.displaySection
             }
             self.appRefreshSection
-            self.instructionsSection
             self.techyThingsSection
-            self.creditsSection
             self.betaTestingSection
             self.advancedSettingsSection
 
@@ -537,6 +534,7 @@ struct SettingsRootView: View
                 self.diagnosticsSection
             }
 
+            self.creditsSection
             self.footerSection
         }
         .listStyle(.insetGrouped)
@@ -687,20 +685,6 @@ struct SettingsRootView: View
         }
     }
 
-    // MARK: Patreon
-
-    private var patreonSection: some View
-    {
-        Section
-        {
-            self.storyboardRow(title: NSLocalizedString("Support the team", comment: ""), storyboardName: "Settings", identifier: "patreonViewController")
-        } header: {
-            Text(NSLocalizedString("SUPPORT US", comment: ""))
-        } footer: {
-            Text(NSLocalizedString("Support the SideStore Team by following our socials or becoming a patron!", comment: ""))
-        }
-    }
-
     // MARK: Display
 
     private var displaySection: some View
@@ -744,16 +728,6 @@ struct SettingsRootView: View
         }
     }
 
-    // MARK: Instructions
-
-    private var instructionsSection: some View
-    {
-        Section
-        {
-            self.storyboardRow(title: NSLocalizedString("How it works", comment: ""), storyboardName: "Authentication", identifier: "instructionsViewController")
-        }
-    }
-
     // MARK: Techy Things
 
     private var techyThingsSection: some View
@@ -785,6 +759,10 @@ struct SettingsRootView: View
             } label: {
                 Text(NSLocalizedString("Storage Explorer", comment: ""))
             }
+
+            // Ann moved "How it works" here from its own section,
+            // directly under Storage Explorer.
+            self.storyboardRow(title: NSLocalizedString("How it works", comment: ""), storyboardName: "Authentication", identifier: "instructionsViewController")
 
             SwiftUI.Button
             {
