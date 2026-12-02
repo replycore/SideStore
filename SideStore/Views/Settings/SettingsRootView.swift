@@ -84,7 +84,7 @@ private struct CompactSectionSpacing: ViewModifier
 /// flows (mail composer, Siri shortcut, alerts) on behalf of the page.
 final class SettingsRootCoordinator: NSObject, ObservableObject
 {
-    @Published var accountName: String?
+    @Published var accountTeamID: String?
     @Published var accountEmail: String?
     @Published var accountType: String?
     @Published var verificationStatus: AccountVerificationRow.Status = .completed
@@ -95,7 +95,7 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
     private var activeTeam: ALTTeam?
     private var verificationTask: Task<Void, Never>?
 
-    var isSignedIn: Bool { return self.accountName != nil }
+    var isSignedIn: Bool { return self.accountTeamID != nil }
 
     // MARK: Account
 
@@ -109,7 +109,7 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
 
             if let team = currentActiveTeam, AuthManager.shared.isAuthenticated
             {
-                self.accountName = team.name
+                self.accountTeamID = team.identifier
                 self.accountEmail = AuthManager.shared.currentAppleID
                 self.accountType = team.type.localizedDescription
 
@@ -118,7 +118,7 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
             }
             else
             {
-                self.accountName = nil
+                self.accountTeamID = nil
                 self.accountEmail = nil
                 self.accountType = nil
 
@@ -560,7 +560,15 @@ struct SettingsRootView: View
         {
             Section
             {
-                self.accountRow(title: NSLocalizedString("Name", comment: ""), value: self.coordinator.accountName)
+                // Ann's fork: this row shows the team identifier, not the
+                // team name — Apple freezes a free personal team's name at
+                // creation and never follows Apple ID renames, so the name
+                // can be permanently stale while the ID is stable. The
+                // title is a Chinese literal on purpose: the translation
+                // table has no bare "Team" entry (an NSLocalizedString
+                // would render in English), and Chinese passes through
+                // the translator unchanged.
+                self.accountRow(title: "团队", value: self.coordinator.accountTeamID)
                 self.accountRow(title: NSLocalizedString("Email", comment: ""), value: self.coordinator.accountEmail)
                 self.accountRow(title: NSLocalizedString("Type", comment: ""), value: self.coordinator.accountType)
 
