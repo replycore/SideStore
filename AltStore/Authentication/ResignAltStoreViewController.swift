@@ -122,12 +122,21 @@ final class ResignAltStoreViewController: UIViewController
         self.placeholderView.stackView.setCustomSpacing(20, after: self.placeholderView.detailTextLabel)
         self.placeholderView.stackView.setCustomSpacing(15, after: separator)
 
-        // PlaceholderView centers its stack vertically. On this page the image
-        // and title are hidden, so the lone text block floated mid-screen with
-        // a large blank area above it. Anchor the stack to the top instead;
-        // the stack's centering constraint is only priority 750, so this
-        // required constraint takes precedence.
-        self.placeholderView.stackView.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor, constant: 20).isActive = true
+        // PlaceholderView centers its stack vertically (a priority-750
+        // centerY constraint) and the stack's distribution is .equalSpacing.
+        // Simply pinning the stack's top (required) did NOT group the
+        // content: the solver stretched the stack to satisfy both the top
+        // pin and the centering, and .equalSpacing spread the extra height
+        // as giant gaps between the text, the separator and the reason.
+        // Switch off the centering constraint on this page's instance so
+        // the stack hugs its content directly under the top pin.
+        let stackView = self.placeholderView.stackView
+        for constraint in self.placeholderView.constraints where
+            (constraint.firstItem as? UIView) == stackView && constraint.firstAttribute == .centerY
+        {
+            constraint.isActive = false
+        }
+        stackView.topAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.topAnchor, constant: 20).isActive = true
     }
 }
 
