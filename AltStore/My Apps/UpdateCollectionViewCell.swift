@@ -37,9 +37,8 @@ extension UpdateCollectionViewCell
 //    @IBOutlet var versionDescriptionTextView: CollapsingTextView!
     @IBOutlet var versionDescriptionTextView: CollapsingMarkdownView!
     
-    /// Ann's fork: "ignore this update" text button, sitting to the
-    /// left of the banner's update pill. Created in code so the
-    /// shared AppBannerView (used across the app) stays untouched.
+    /// Ann's fork: "ignore this update" text button. It lives in the
+    /// bottom action row (see awakeFromNib), left of the update pill.
     /// The title is a literal, like this fork's other added strings,
     /// so it displays the same with or without the translator module.
     let ignoreButton: UIButton = {
@@ -48,6 +47,18 @@ extension UpdateCollectionViewCell
         button.setTitle("忽略", for: .normal)
         button.setTitleColor(.secondaryLabel, for: .normal)
         button.titleLabel?.font = UIFont.systemFont(ofSize: 14)
+        return button
+    }()
+    
+    /// Ann's fork: the update pill, relocated to the bottom action
+    /// row. A real PillButton, so the progress display, the activity
+    /// state and tap-to-cancel behave exactly like the banner's
+    /// built-in button; MyAppsViewController wires it to the same
+    /// updateApp(_:) action and mirrors the banner button's (already
+    /// localized) title onto it during configuration.
+    let updateButton: PillButton = {
+        let button = PillButton(frame: .zero)
+        button.translatesAutoresizingMaskIntoConstraints = false
         return button
     }()
     
@@ -68,9 +79,45 @@ extension UpdateCollectionViewCell
         self.blurView.layer.cornerRadius = 20
         self.blurView.layer.masksToBounds = true
         
-        self.contentView.addSubview(self.ignoreButton)
-        NSLayoutConstraint.activate([self.ignoreButton.centerYAnchor.constraint(equalTo: self.bannerView.button.centerYAnchor),
-                                     self.ignoreButton.trailingAnchor.constraint(equalTo: self.bannerView.button.leadingAnchor, constant: -12)])
+        // Ann's fork: the banner's own button sits on the title row,
+        // where long app names run into it, so hide it (this cell
+        // type only; AppBannerView is shared and stays untouched)
+        // and move both actions to a right-aligned row at the bottom
+        // of the card. The XIB lays the card out as a vertical stack
+        // view (banner, then release notes), so the row goes in as a
+        // third arranged subview and the card simply grows by the
+        // row's height.
+        self.bannerView.button.isHidden = true
+        self.bannerView.buttonLabel.isHidden = true
+        
+        let spacerView = UIView()
+        spacerView.translatesAutoresizingMaskIntoConstraints = false
+        spacerView.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
+        spacerView.setContentCompressionResistancePriority(UILayoutPriority(1), for: .horizontal)
+        
+        let buttonRow = UIStackView(arrangedSubviews: [spacerView, self.ignoreButton, self.updateButton])
+        buttonRow.axis = .horizontal
+        buttonRow.alignment = .center
+        buttonRow.spacing = 12
+        
+        if let stackView = self.bannerView.superview as? UIStackView
+        {
+            let previousView = stackView.arrangedSubviews.last
+            stackView.addArrangedSubview(buttonRow)
+            if let previousView
+            {
+                stackView.setCustomSpacing(10, after: previousView)
+            }
+        }
+        else
+        {
+            // Fallback (unexpected XIB shape): pin the row to the
+            // card's bottom-right corner directly.
+            buttonRow.translatesAutoresizingMaskIntoConstraints = false
+            self.contentView.addSubview(buttonRow)
+            NSLayoutConstraint.activate([buttonRow.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -16),
+                                         buttonRow.bottomAnchor.constraint(equalTo: self.contentView.bottomAnchor, constant: -12)])
+        }
         
         self.update()
     }
@@ -136,6 +183,7 @@ private extension UpdateCollectionViewCell
         
         self.blurView.backgroundColor = self.originalTintColor ?? self.tintColor
         self.bannerView.button.progressTintColor = self.originalTintColor ?? self.tintColor
+        self.updateButton.progressTintColor = self.originalTintColor ?? self.tintColor
         
         self.setNeedsLayout()
         self.layoutIfNeeded()

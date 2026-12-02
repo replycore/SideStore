@@ -437,6 +437,8 @@ private extension MyAppsViewController
             }
             
             cell.bannerView.button.isIndicatingActivity = false
+            cell.updateButton.isIndicatingActivity = false
+            cell.updateButton.progress = nil
             cell.bannerView.configure(for: app, action: .update)
             
             var versionText = latestSupportedVersion.localizedVersion
@@ -469,6 +471,15 @@ private extension MyAppsViewController
             cell.bannerView.button.accessibilityLabel = String(format: NSLocalizedString("Update %@", comment: ""), installedApp.name)
             
             cell.ignoreButton.addTarget(self, action: #selector(MyAppsViewController.ignoreUpdate(_:)), for: .touchUpInside)
+            
+            // Ann's fork: the visible update pill is the cell's own
+            // bottom-row button (the banner's built-in one is hidden
+            // on update cards). Mirror its configured title and wire
+            // the same action; updateApp(_:) reads everything off the
+            // sender, so progress and tap-to-cancel carry over as-is.
+            cell.updateButton.setTitle(cell.bannerView.button.title(for: .normal), for: .normal)
+            cell.updateButton.accessibilityLabel = cell.bannerView.button.accessibilityLabel
+            cell.updateButton.addTarget(self, action: #selector(MyAppsViewController.updateApp(_:)), for: .primaryActionTriggered)
             
             if self.expandedAppUpdates.contains(app.bundleIdentifier)
             {
