@@ -14,9 +14,16 @@ class ErrorDetailsViewController: UIViewController
 
     @IBOutlet private var textView: UITextView!
 
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        self.navigationController?.navigationBar.tintColor = .altPrimary
+    }
+    
     override func viewDidLoad()
     {
         super.viewDidLoad()
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(ErrorDetailsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
 
         if let error = self.loggedError?.error
         {

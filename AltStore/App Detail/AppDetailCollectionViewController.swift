@@ -91,9 +91,19 @@ class AppDetailCollectionViewController: UICollectionViewController
         fatalError("init(coder:) has not been implemented")
     }
     
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        // The permissions card, its help button, and the permission
+        // cells all read the theme color (as a fallback) when they
+        // are configured; reload so they pick up the new one.
+        self.collectionView.reloadData()
+    }
+    
     override func viewDidLoad()
     {
         super.viewDidLoad()
+        
+        NotificationCenter.default.addObserver(self, selector: #selector(AppDetailCollectionViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
         
         // Allow parent background color to show through.
         self.collectionView.backgroundColor = nil

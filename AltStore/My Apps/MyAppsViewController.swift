@@ -98,6 +98,10 @@ class MyAppsViewController: UICollectionViewController
         // literal Chinese passes through untouched.
         self.navigationItem.title = "应用"
         self.tabBarItem.title = "应用"
+        
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
 
         // Allows us to intercept delegate callbacks.
         self.updatesDataSource.fetchedResultsController.delegate = self
@@ -1798,6 +1802,18 @@ private extension MyAppsViewController
 
 private extension MyAppsViewController
 {
+    @objc func themeColorDidChange(_ notification: Notification)
+    {
+        // The progress bar tint is captured once in viewDidLoad, and
+        // every cell/header on this page reads .altPrimary when it is
+        // configured, so a theme change would otherwise leave this
+        // page showing the old color until the app is relaunched.
+        // Re-apply the progress tint and reload so all of them
+        // re-read the new color.
+        self.sideloadingProgressView.progressTintColor = .altPrimary
+        self.collectionView.reloadData()
+    }
+    
     @objc func didFetchSource(_ notification: Notification)
     {
         DispatchQueue.main.async {

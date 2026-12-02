@@ -240,6 +240,9 @@ class HeaderContentViewController<Header: UIView, Content: ScrollableContentView
         
         NotificationCenter.default.addObserver(self, selector: #selector(HeaderContentViewController.willEnterForeground(_:)), name: UIApplication.willEnterForegroundNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(HeaderContentViewController.didBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(HeaderContentViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
         
         // Fix navigation bar + tab bar appearance on iOS 15.
         self.setContentScrollView(self.scrollView)
@@ -457,6 +460,16 @@ class HeaderContentViewController<Header: UIView, Content: ScrollableContentView
         // Fixes incorrect blur after app becomes inactive -> active again.
         self._shouldResetLayout = true
         self.view.setNeedsLayout()
+    }
+    
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        // The bar appearance (and subclasses' tinted controls, via
+        // update()) capture the theme color when they are applied,
+        // so re-apply both for whichever state the bar is currently
+        // in — shown vs. hidden is tracked by the title views' alpha.
+        self.updateNavigationBarAppearance(isHidden: self.navigationBarIconView.alpha == 0)
+        self.update()
     }
     
     //MARK: UIAdaptivePresentationControllerDelegate

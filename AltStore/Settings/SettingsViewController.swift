@@ -264,6 +264,8 @@ final class SettingsViewController: UITableViewController
         self.update()
         
         #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(SettingsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        
         if let appearance = self.tabBarController?.tabBar.standardAppearance
         {
             appearance.stackedLayoutAppearance.normal.badgeBackgroundColor = .altPrimary
@@ -389,6 +391,17 @@ private extension SettingsViewController
         fullString.append(appVersionAttr)
         fullString.append(iosVersionAttr)
         return fullString
+    }
+    
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        #if !os(tvOS)
+        if let appearance = self.tabBarController?.tabBar.standardAppearance
+        {
+            appearance.stackedLayoutAppearance.normal.badgeBackgroundColor = .altPrimary
+            self.navigationController?.tabBarItem.scrollEdgeAppearance = appearance
+        }
+        #endif
     }
     
     @objc private func copyVersionLabelTapped() {

@@ -56,6 +56,10 @@ class SourceDetailContentViewController: UICollectionViewController
     {
         super.viewDidLoad()
         
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(SourceDetailContentViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
+        
         self.collectionView.backgroundColor = .altBackground
         
         let collectionViewLayout = self.makeLayout(source: self.source)
@@ -392,6 +396,13 @@ private extension SourceDetailContentViewController
     func open(_ installedApp: InstalledApp)
     {
         UIApplication.shared.open(installedApp.openAppURL)
+    }
+    
+    @objc func themeColorDidChange(_ notification: Notification)
+    {
+        // Banner views read the theme color (as a fallback) when
+        // they are configured; reload so they pick up the new one.
+        self.collectionView.reloadData()
     }
     
     @objc func didChangeApps(_ notification: Notification)

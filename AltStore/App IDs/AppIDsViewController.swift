@@ -46,6 +46,8 @@ final class AppIDsViewController: UICollectionViewController
         self.navigationController?.additionalSafeAreaInsets.top = 20
         self.doneBarButtonItem = self.navigationItem.rightBarButtonItem
         
+        NotificationCenter.default.addObserver(self, selector: #selector(AppIDsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        
         self.collectionView.dataSource = self.dataSource
         self.dataSource.contentView = self.collectionView
         self.dataSource.fetchedResultsController.delegate = self
@@ -154,6 +156,13 @@ private extension AppIDsViewController
         }
         
         return dataSource
+    }
+    
+    @objc func themeColorDidChange(_ notification: Notification)
+    {
+        // Cells read the theme color when configured; reload so
+        // they pick up the new one.
+        self.collectionView.reloadData()
     }
     
     @objc func fetchAppIDs()

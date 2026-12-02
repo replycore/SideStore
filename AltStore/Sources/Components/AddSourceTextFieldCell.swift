@@ -82,10 +82,23 @@ class AddSourceTextFieldCell: UICollectionViewCell
             self.imageView.leadingAnchor.constraint(equalTo: self.backgroundEffectView.leadingAnchor, constant: 15),
             self.textField.leadingAnchor.constraint(equalToSystemSpacingAfter: self.imageView.trailingAnchor, multiplier: 1.0),
         ])
+        
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(AddSourceTextFieldCell.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
     }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        // These colors are captured from the theme color in init;
+        // re-apply them so the cell follows a theme change.
+        self.textField.tintColor = .altPrimary
+        self.backgroundEffectView.backgroundColor = .altPrimary
+        self.imageView.tintColor = .altPrimary
     }
     
     override func layoutSubviews()

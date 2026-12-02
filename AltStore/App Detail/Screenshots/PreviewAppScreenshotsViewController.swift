@@ -28,9 +28,19 @@ class PreviewAppScreenshotsViewController: UICollectionViewController
         fatalError("init(coder:) has not been implemented")
     }
     
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        let tintColor = self.app.tintColor ?? .altPrimary
+        self.navigationController?.view.tintColor = tintColor
+    }
+    
     override func viewDidLoad()
     {
         super.viewDidLoad()
+        
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(PreviewAppScreenshotsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
         
         let tintColor = self.app.tintColor ?? .altPrimary
         self.navigationController?.view.tintColor = tintColor

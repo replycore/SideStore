@@ -78,6 +78,11 @@ class AddSourceViewController: UICollectionViewController
         super.viewDidLoad()
                 
         self.navigationController?.isModalInPresentation = true
+        
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(AddSourceViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
+        
         self.navigationController?.view.tintColor = .altPrimary
         
         let layout = self.makeLayout()
@@ -763,6 +768,12 @@ private extension AddSourceViewController
                 }
             }
         }
+    }
+    
+    @objc func themeColorDidChange(_ notification: Notification)
+    {
+        self.navigationController?.view.tintColor = .altPrimary
+        self.collectionView.reloadData()
     }
     
     @IBAction func commitChanges(_ sender: UIBarButtonItem)

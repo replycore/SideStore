@@ -56,6 +56,10 @@ final class SourcesViewController: UICollectionViewController
         let layout = self.makeLayout()
         self.collectionView.collectionViewLayout = layout
         
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(SourcesViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
+        
         self.navigationController?.view.tintColor = .altPrimary
         
         self.collectionView.register(AppBannerCollectionViewCell.self, forCellWithReuseIdentifier: CellContentGenericCellIdentifier)
@@ -438,6 +442,15 @@ private extension SourcesViewController
             self.placeholderView.isHidden = true
             self.collectionView.alwaysBounceVertical = true
         }
+    }
+    
+    @objc func themeColorDidChange(_ notification: Notification)
+    {
+        // The navigation tint is pinned once in viewDidLoad, which
+        // opts this page out of the window's live tint; re-apply it
+        // (and reload, so banner cells re-read the new color).
+        self.navigationController?.view.tintColor = .altPrimary
+        self.collectionView.reloadData()
     }
     
     @objc func showInstallingAppToastView(_ notification: Notification)

@@ -67,6 +67,10 @@ final class AppViewController: UIViewController
     {
         super.viewDidLoad()
         
+        #if !os(tvOS)
+        NotificationCenter.default.addObserver(self, selector: #selector(AppViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
+        #endif
+        
         self.navigationBarDownloadButton = PillButton(type: .system)
         self.navigationBarDownloadButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         self.navigationBarDownloadButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -420,6 +424,15 @@ extension AppViewController
 
 private extension AppViewController
 {
+    @objc private func themeColorDidChange(_ notification: Notification)
+    {
+        // The bar appearance and the banner/button tints are read
+        // from the theme color when applied; re-apply both so an
+        // already-open detail page follows a theme change.
+        self.updateNavigationBarAppearance(isHidden: self.isNavigationBarHidden)
+        self.update()
+    }
+    
     func update()
     {
         var buttonAction: AppBannerView.AppAction?
