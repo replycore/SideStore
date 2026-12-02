@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct BackupAndRestoreView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var showingImportFilePicker = false
     @State private var importedData: Data? = nil
     @State private var showingImportPasswordAlert = false
@@ -53,6 +54,7 @@ struct BackupAndRestoreView: View {
             #endif
         }
         .listStyle(.insetGrouped)
+        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle("Backup & Restore")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)

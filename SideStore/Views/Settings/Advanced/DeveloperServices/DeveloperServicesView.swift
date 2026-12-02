@@ -11,6 +11,7 @@ import SideSign
 
 struct DeveloperServicesView: View {
     @StateObject private var viewModel = DeveloperServicesViewModel()
+    @ObservedObject private var themeManager = ThemeManager.shared
     weak var presentingViewController: UIViewController?
 
     init(presentingViewController: UIViewController? = nil) {
@@ -25,7 +26,7 @@ struct DeveloperServicesView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "person.crop.circle.fill")
                                 .font(.system(size: 36))
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(team.name)
@@ -126,7 +127,7 @@ struct DeveloperServicesView: View {
                         HStack(spacing: 14) {
                             Image(systemName: "iphone.and.arrow.forward")
                                 .font(.system(size: 20))
-                                .foregroundColor(.purple)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                                 .frame(width: 28)
 
                             VStack(alignment: .leading, spacing: 2) {
@@ -146,6 +147,7 @@ struct DeveloperServicesView: View {
             #else
             .listStyle(GroupedListStyle())
             #endif
+            .tint(Color(uiColor: themeManager.primaryColor))
 
             if viewModel.isLoading && viewModel.appIDs.isEmpty && viewModel.profiles.isEmpty {
                 Color.black.opacity(0.15)

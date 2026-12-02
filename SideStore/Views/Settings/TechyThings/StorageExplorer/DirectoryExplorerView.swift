@@ -635,6 +635,7 @@ private struct EmptyAreaContextMenuView: View {
 // MARK: - Item Row Component
 
 private struct ItemRow: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let item: StorageExplorerItem
     let isSelected: Bool
     let isSelectionMode: Bool
@@ -644,13 +645,13 @@ private struct ItemRow: View {
         HStack(spacing: 12) {
             if isSelectionMode {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundColor(isSelected ? .accentColor : .secondary)
+                    .foregroundColor(isSelected ? Color(uiColor: themeManager.primaryColor) : .secondary)
                     .imageScale(.large)
             }
             
             Image(systemName: item.isDirectory ? "folder.fill" : fileIcon(for: item.url))
                 .font(.title2)
-                .foregroundColor(item.isDirectory ? .accentColor : .secondary)
+                .foregroundColor(item.isDirectory ? Color(uiColor: themeManager.primaryColor) : .secondary)
             
             VStack(alignment: .leading, spacing: 2) {
                 if isTextWrapEnabled {

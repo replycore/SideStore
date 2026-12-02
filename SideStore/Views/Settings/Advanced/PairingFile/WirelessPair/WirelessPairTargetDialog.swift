@@ -11,6 +11,7 @@ import Minimuxer
 
 struct WirelessPairTargetDialog: View {
     @ObservedObject var viewModel: WirelessPairViewModel
+    @ObservedObject private var themeManager = ThemeManager.shared
     
     var body: some View {
         NavigationView {
@@ -56,7 +57,7 @@ struct WirelessPairTargetDialog: View {
                         viewModel.confirmSelection()
                     }
                     .font(.headline.weight(.semibold))
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 }
             }
         }
@@ -122,7 +123,7 @@ struct WirelessPairTargetDialog: View {
         let v4 = isIpV4 ? iface.ip : nil
         let v6 = iface.ipv6 ?? (!isIpV4 ? iface.ip : nil)
         let isSelected = viewModel.selectedServerInterfaceId == iface.id
-        let tagColor: Color = iface.type.isVPN ? .green : (iface.type == .wifi ? .accentColor : .secondary)
+        let tagColor: Color = iface.type.isVPN ? .green : (iface.type == .wifi ? Color(uiColor: themeManager.primaryColor) : .secondary)
         
         return SwiftUI.Button {
             debugLog("[WirelessPairTargetDialog] Tapped local interface row: '\(iface.name)' [\(iface.type.rawValue)] (id=\(iface.id))")
@@ -132,7 +133,7 @@ struct WirelessPairTargetDialog: View {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: iface.type.symbolName)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isSelected ? .accentColor : .secondary)
+                        .foregroundColor(isSelected ? Color(uiColor: themeManager.primaryColor) : .secondary)
                         .frame(width: 20)
                     
                     Text(iface.name)
@@ -175,13 +176,13 @@ struct WirelessPairTargetDialog: View {
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     #if !os(tvOS)
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(.secondarySystemGroupedBackground))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(.secondarySystemGroupedBackground))
                     #else
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
                     #endif
                     .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(isSelected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                        .stroke(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.5) : Color.clear, lineWidth: 1.5)
                 )
             )
         }
@@ -249,10 +250,10 @@ struct WirelessPairTargetDialog: View {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: target.iconName)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isSelected ? .accentColor : .secondary)
+                        .foregroundColor(isSelected ? Color(uiColor: themeManager.primaryColor) : .secondary)
                         .frame(width: 20)
                     
-                    interfaceTypeTag(name: target.rawType, color: .accentColor)
+                    interfaceTypeTag(name: target.rawType, color: Color(uiColor: themeManager.primaryColor))
                     
                     Spacer()
                     
@@ -306,13 +307,13 @@ struct WirelessPairTargetDialog: View {
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     #if !os(tvOS)
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(.secondarySystemGroupedBackground))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(.secondarySystemGroupedBackground))
                     #else
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
                     #endif
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(isSelected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                            .stroke(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.5) : Color.clear, lineWidth: 1.5)
                     )
             )
         }
@@ -332,7 +333,7 @@ struct WirelessPairTargetDialog: View {
                 HStack(alignment: .center, spacing: 8) {
                     Image(systemName: "network")
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(isSelected ? .accentColor : .secondary)
+                        .foregroundColor(isSelected ? Color(uiColor: themeManager.primaryColor) : .secondary)
                         .frame(width: 20)
                     
                     interfaceTypeTag(name: "Manual", color: .secondary)
@@ -363,13 +364,13 @@ struct WirelessPairTargetDialog: View {
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     #if !os(tvOS)
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(.secondarySystemGroupedBackground))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(.secondarySystemGroupedBackground))
                     #else
-                    .fill(isSelected ? Color.accentColor.opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
+                    .fill(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.16) : Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) }))
                     #endif
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(isSelected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1.5)
+                            .stroke(isSelected ? Color(uiColor: themeManager.primaryColor).opacity(0.5) : Color.clear, lineWidth: 1.5)
                     )
             )
         }

@@ -18,6 +18,7 @@ import SideSign
 import MinimuxerCommon
 
 struct DeveloperOptionsView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     @State private var responseCachingDisabled: Bool = UserDefaults.standard.responseCachingDisabled
     @State private var isVerboseOperationsLoggingEnabled: Bool = UserDefaults.standard.isVerboseOperationsLoggingEnabled
     @State private var isSideStoreVerboseLoggingEnabled: Bool = UserDefaults.standard.isSideStoreVerboseLoggingEnabled
@@ -338,6 +339,7 @@ struct DeveloperOptionsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle("Developer Options")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)

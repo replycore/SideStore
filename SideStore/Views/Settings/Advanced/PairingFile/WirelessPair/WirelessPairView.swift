@@ -10,6 +10,7 @@ import SwiftUI
 
 struct WirelessPairView: View {
     @StateObject private var viewModel = WirelessPairViewModel()
+    @ObservedObject private var themeManager = ThemeManager.shared
     
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.68)
     private let pulse = Animation.interactiveSpring(response: 1.5, dampingFraction: 0.55)
@@ -22,7 +23,7 @@ struct WirelessPairView: View {
                     Circle()
                         .fill(
                             RadialGradient(
-                                colors: viewModel.isAdvertising ? [Color.accentColor.opacity(0.25), Color.clear] : [Color.gray.opacity(0.1), Color.clear],
+                                colors: viewModel.isAdvertising ? [Color(uiColor: themeManager.primaryColor).opacity(0.25), Color.clear] : [Color.gray.opacity(0.1), Color.clear],
                                 center: .center,
                                 startRadius: 20,
                                 endRadius: 100
@@ -35,7 +36,7 @@ struct WirelessPairView: View {
                     
                     // Secondary pulsing ring
                     Circle()
-                        .stroke(viewModel.isAdvertising ? Color.accentColor.opacity(0.3) : Color.gray.opacity(0.2), lineWidth: 2)
+                        .stroke(viewModel.isAdvertising ? Color(uiColor: themeManager.primaryColor).opacity(0.3) : Color.gray.opacity(0.2), lineWidth: 2)
                         .frame(width: 140, height: 140)
                         .scaleEffect(viewModel.isAdvertising ? 1.15 : 1.0)
                         .opacity(viewModel.isAdvertising ? 0.8 : 0.0)
@@ -45,13 +46,13 @@ struct WirelessPairView: View {
                     Circle()
                         .fill(
                             LinearGradient(
-                                gradient: Gradient(colors: viewModel.isAdvertising ? [Color.accentColor, Color.accentColor.opacity(0.8)] : [Color.gray, Color.gray.opacity(0.8)]),
+                                gradient: Gradient(colors: viewModel.isAdvertising ? [Color(uiColor: themeManager.primaryColor), Color(uiColor: themeManager.primaryColor).opacity(0.8)] : [Color.gray, Color.gray.opacity(0.8)]),
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             )
                         )
                         .frame(width: 90, height: 90)
-                        .shadow(color: viewModel.isAdvertising ? Color.accentColor.opacity(0.5) : Color.clear, radius: 15)
+                        .shadow(color: viewModel.isAdvertising ? Color(uiColor: themeManager.primaryColor).opacity(0.5) : Color.clear, radius: 15)
                     
                     Group {
                         if viewModel.isAdvertising {
@@ -94,7 +95,7 @@ struct WirelessPairView: View {
                     HStack(spacing: 8) {
                             Image(systemName: "wifi")
                                 .font(.subheadline)
-                                .foregroundColor(.accentColor)
+                                .foregroundColor(Color(uiColor: themeManager.primaryColor))
                             Text("Ensure both devices are on the same Wi-Fi network.")
                                 .font(.footnote)
                                 .foregroundColor(.secondary)
@@ -129,9 +130,9 @@ struct WirelessPairView: View {
                     .foregroundColor(.primary)
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
-                    .background(viewModel.isAdvertising ? Color.red : Color.accentColor)
+                    .background(viewModel.isAdvertising ? Color.red : Color(uiColor: themeManager.primaryColor))
                     .clipShape(Capsule())
-                    .shadow(color: (viewModel.isAdvertising ? Color.red : Color.accentColor).opacity(0.3), radius: 10, y: 5)
+                    .shadow(color: (viewModel.isAdvertising ? Color.red : Color(uiColor: themeManager.primaryColor)).opacity(0.3), radius: 10, y: 5)
                 }
                 .animation(.spring(response: 0.28, dampingFraction: 0.65), value: viewModel.isAdvertising)
                 .padding(.horizontal, 32)
@@ -216,6 +217,7 @@ struct WirelessPairView: View {
 }
 
 struct WirelessPairPinDialog: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let pin: String
     let onClose: () -> Void
     
@@ -224,7 +226,7 @@ struct WirelessPairPinDialog: View {
             VStack(spacing: 16) {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 44))
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                     .padding(.top, 24)
                 
                 VStack(spacing: 6) {
@@ -256,7 +258,7 @@ struct WirelessPairPinDialog: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor { traits in traits.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.1) : UIColor.black.withAlphaComponent(0.1) })))
                             #endif
                             .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor.opacity(0.4), lineWidth: 1.5))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(uiColor: themeManager.primaryColor).opacity(0.4), lineWidth: 1.5))
                     }
                 }
                 .padding(.vertical, 8)
@@ -277,6 +279,7 @@ struct WirelessPairPinDialog: View {
 }
 
 struct ConnectionDetailsCard: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let serviceID: String
     let port: Int
     
@@ -289,7 +292,7 @@ struct ConnectionDetailsCard: View {
         VStack(alignment: .leading) {
             HStack{
                 Image(systemName: "network")
-                    .foregroundColor(.accentColor)
+                    .foregroundColor(Color(uiColor: themeManager.primaryColor))
                 Text("Connection Details")
                     .font(.headline)
             }

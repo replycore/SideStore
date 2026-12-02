@@ -294,6 +294,7 @@ struct UserCustomizationsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tint(Color(uiColor: themeManager.primaryColor))
         .navigationTitle("User Customizations")
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)

@@ -234,6 +234,7 @@ public struct StorageExplorerView: View {
 }
 
 private struct StorageLocationRowView: View {
+    @ObservedObject private var themeManager = ThemeManager.shared
     let location: StorageLocation
     let onSelectFolder: ((URL) -> Void)?
     
@@ -241,7 +242,7 @@ private struct StorageLocationRowView: View {
         HStack(spacing: 12) {
             Image(systemName: location.iconName)
                 .font(.title2)
-                .foregroundColor(.accentColor)
+                .foregroundColor(Color(uiColor: themeManager.primaryColor))
             
             VStack(alignment: .leading, spacing: 2) {
                 Text(location.name)
