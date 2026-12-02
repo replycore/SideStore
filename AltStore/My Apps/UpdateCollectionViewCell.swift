@@ -37,6 +37,20 @@ extension UpdateCollectionViewCell
 //    @IBOutlet var versionDescriptionTextView: CollapsingTextView!
     @IBOutlet var versionDescriptionTextView: CollapsingMarkdownView!
     
+    /// Ann's fork: "ignore this update" text button, sitting to the
+    /// left of the banner's update pill. Created in code so the
+    /// shared AppBannerView (used across the app) stays untouched.
+    /// The title is a literal, like this fork's other added strings,
+    /// so it displays the same with or without the translator module.
+    let ignoreButton: UIButton = {
+        let button = UIButton(type: .system)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.setTitle("忽略", for: .normal)
+        button.setTitleColor(.secondaryLabel, for: .normal)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 14)
+        return button
+    }()
+    
     @IBOutlet private var blurView: UIVisualEffectView!
     
     private var originalTintColor: UIColor?
@@ -53,6 +67,10 @@ extension UpdateCollectionViewCell
         
         self.blurView.layer.cornerRadius = 20
         self.blurView.layer.masksToBounds = true
+        
+        self.contentView.addSubview(self.ignoreButton)
+        NSLayoutConstraint.activate([self.ignoreButton.centerYAnchor.constraint(equalTo: self.bannerView.button.centerYAnchor),
+                                     self.ignoreButton.trailingAnchor.constraint(equalTo: self.bannerView.button.leadingAnchor, constant: -12)])
         
         self.update()
     }

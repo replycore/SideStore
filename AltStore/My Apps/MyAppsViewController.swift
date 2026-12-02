@@ -468,6 +468,8 @@ private extension MyAppsViewController
             cell.bannerView.button.addTarget(self, action: #selector(MyAppsViewController.updateApp(_:)), for: .primaryActionTriggered)
             cell.bannerView.button.accessibilityLabel = String(format: NSLocalizedString("Update %@", comment: ""), installedApp.name)
             
+            cell.ignoreButton.addTarget(self, action: #selector(MyAppsViewController.ignoreUpdate(_:)), for: .touchUpInside)
+            
             if self.expandedAppUpdates.contains(app.bundleIdentifier)
             {
                 cell.mode = .expanded
@@ -976,6 +978,23 @@ private extension MyAppsViewController
         {
             pillButton.progress = progress
         }
+    }
+    
+    @IBAction func ignoreUpdate(_ sender: UIButton)
+    {
+        let point = self.collectionView.convert(sender.center, from: sender.superview)
+        guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
+        
+        let installedApp = self.dataSource.item(at: indexPath)
+        guard let latestVersion = installedApp.storeApp?.latestSupportedVersion else { return }
+        
+        // Ann's fork: remember this exact version as ignored, then
+        // refetch so the row disappears and the tab badge drops
+        // right away. A newer version will still be offered.
+        InstalledApp.ignoreUpdate(for: installedApp.bundleIdentifier, version: latestVersion.version)
+        
+        try? self.updatesDataSource.fetchedResultsController.performFetch()
+        self.update()
     }
     
     @IBAction func sideloadApp(_ sender: UIBarButtonItem)
@@ -1857,6 +1876,11 @@ private extension MyAppsViewController
     #if !os(tvOS)
     @objc func checkForUpdates(_ sender: UIRefreshControl)
     {
+        // Ann's fork: a manual check is the user explicitly asking
+        // to see everything again, so ignored updates come back.
+        // Automatic checks never clear the ignore marks.
+        InstalledApp.clearIgnoredUpdates()
+        
         self.performCheckForUpdates {
             sender.endRefreshing()
         }
@@ -1864,6 +1888,8 @@ private extension MyAppsViewController
     #else
     @objc func checkForUpdates()
     {
+        InstalledApp.clearIgnoredUpdates()
+        
         self.performCheckForUpdates(completion: nil)
     }
     #endif

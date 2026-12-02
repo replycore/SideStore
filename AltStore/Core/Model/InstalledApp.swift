@@ -205,6 +205,15 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
             return false
         }
         
+        // Ann's fork: an update the user explicitly ignored is not
+        // offered again for that exact version. Manual update checks
+        // clear the ignore marks first (see MyAppsViewController),
+        // so this only ever suppresses automatic offers.
+        if Self.ignoredUpdateVersions[self.bundleIdentifier] == latestVersion.version
+        {
+            return false
+        }
+        
         // Get current semantic versions
         let currentSemVer = SemanticVersion(appVersion: self.version)
         let latestSemVer = SemanticVersion(appVersion: latestVersion.version)
@@ -376,6 +385,29 @@ public extension InstalledApp
         fetchRequest.predicate = NSPredicate(format: "%K == YES", #keyPath(InstalledApp.hasUpdate))
         
         return fetchRequest
+    }
+    
+    // Ann's fork: per-app ignored update versions (bundle ID -> the
+    // exact version the user tapped "ignore" on). An ignored version
+    // is not offered again; a newer version still is. Cleared by
+    // manual update checks, never by automatic ones.
+    private static let ignoredUpdateVersionsKey = "vaeann.ignoredUpdateVersions"
+    
+    static var ignoredUpdateVersions: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: Self.ignoredUpdateVersionsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: Self.ignoredUpdateVersionsKey) }
+    }
+    
+    static func ignoreUpdate(for bundleIdentifier: String, version: String)
+    {
+        var ignored = Self.ignoredUpdateVersions
+        ignored[bundleIdentifier] = version
+        Self.ignoredUpdateVersions = ignored
+    }
+    
+    static func clearIgnoredUpdates()
+    {
+        Self.ignoredUpdateVersions = [:]
     }
     
     class func activeAppsFetchRequest() -> NSFetchRequest<InstalledApp>
