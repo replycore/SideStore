@@ -57,7 +57,7 @@ struct OperationsLoggingControlView: View {
                     stepToggle(entry.name, step: entry.step)
                 }
             } header: {
-                Text("STANDALONE STEPS")
+                Text(NSLocalizedString("STANDALONE STEPS", comment: ""))
             }
 
             // Pipeline Steps
@@ -66,18 +66,21 @@ struct OperationsLoggingControlView: View {
                     stepToggle(entry.name, step: entry.step)
                 }
             } header: {
-                Text("PIPELINE STEPS")
+                Text(NSLocalizedString("PIPELINE STEPS", comment: ""))
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Operations Logging")
+        .navigationTitle(NSLocalizedString("Operations Logging", comment: ""))
         #if !os(tvOS)
         .navigationBarTitleDisplayMode(.large)
         #endif
     }
 
     private func stepToggle(_ title: String, step: some OperationStep) -> some View {
-        Toggle(title, isOn: Binding(
+        // Route the title through the bundle lookup so the
+        // SideStoreTranslator module can translate it; passing the
+        // raw String to Toggle would display it verbatim.
+        Toggle(NSLocalizedString(title, comment: ""), isOn: Binding(
             get: { OperationsLoggingControl.isStepLoggingEnabled(for: step) },
             set: { value in
                 OperationsLoggingControl.setStepLoggingEnabled(for: step, value: value)
