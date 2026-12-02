@@ -206,8 +206,8 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
         }
         
         // Get current semantic versions
-        let currentSemVer = SemanticVersion(self.version)
-        let latestSemVer = SemanticVersion(latestVersion.version)
+        let currentSemVer = SemanticVersion(appVersion: self.version)
+        let latestSemVer = SemanticVersion(appVersion: latestVersion.version)
         
         // If semantic versions can't be parsed, fall back to string comparison
         if currentSemVer == nil || latestSemVer == nil {
@@ -230,6 +230,19 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
            //       we accept it, now ex: if the setup is consistent for upstream merge lets say from alpha to nightly and alpha can never fall behind nightly,
            //       then the preRelease+build combo will always be incremental and our below not-equals check will still work.
            (latestSemVer!.build != currentSemVer!.build) || (latestSemVer!.preRelease != currentSemVer!.preRelease)
+        {
+            return true
+        }
+        
+        // Same base version but a newer build: our release builds number
+        // the fourth version component (e.g. 0.7.0.15 -> 0.7.0.17), which
+        // parses as build metadata, and build metadata never affects
+        // precedence — so the comparison below would miss a promoted
+        // stable release that only changed its build number.
+        if latestVer == currentVer,
+           let latestBuild = Int(latestSemVer!.build),
+           let currentBuild = Int(currentSemVer!.build),
+           latestBuild > currentBuild
         {
             return true
         }

@@ -118,8 +118,8 @@ extension StoreApp {
             // Ensure both beta and stable releases are found and supported
             if let latestBeta = betaReleases?.first(where: { $0.isSupported }),
                let latestStable = stableTrack?.releases?.first(where: { $0.isSupported }),
-               let stableSemVer = SemanticVersion(latestStable.version),
-               let betaSemVer = SemanticVersion(latestBeta.version),
+               let stableSemVer = SemanticVersion(appVersion: latestStable.version),
+               let betaSemVer = SemanticVersion(appVersion: latestBeta.version),
                betaSemVer >= stableSemVer
             {
                 return betaReleases
