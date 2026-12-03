@@ -409,6 +409,42 @@ public extension InstalledApp
     {
         Self.ignoredUpdateVersions = [:]
     }
+
+    // Ann's fork: message text for the "new version available"
+    // alert (Apps page pop-up and Settings › Check for Updates
+    // share it): app name, new version — build number trimmed
+    // for the host app itself, mirroring the old update card —
+    // download size, and the first lines of the release notes.
+    // Nil when there is no latest supported version to offer.
+    func updateAlertMessage() -> String?
+    {
+        guard let storeApp = self.storeApp, let latestVersion = storeApp.latestSupportedVersion else { return nil }
+
+        var versionText = latestVersion.localizedVersion
+        if self.bundleIdentifier == Bundle.Info.appbundleIdentifier,
+           let version = SemanticVersion(latestVersion.version)
+        {
+            versionText = SemanticVersion(version.major, version.minor, version.patch, version.preRelease).description
+        }
+
+        var versionLine = String(format: NSLocalizedString("Version %@", comment: ""), versionText)
+        if latestVersion.size > 0
+        {
+            versionLine += " · " + ByteCountFormatter.string(fromByteCount: latestVersion.size, countStyle: .file)
+        }
+
+        var lines = [storeApp.name, versionLine]
+        if let notes = latestVersion.localizedDescription, !notes.isEmpty
+        {
+            let excerpt = notes.components(separatedBy: .newlines).prefix(3).joined(separator: "\n")
+            if !excerpt.isEmpty
+            {
+                lines.append("")
+                lines.append(excerpt)
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
     
     class func activeAppsFetchRequest() -> NSFetchRequest<InstalledApp>
     {

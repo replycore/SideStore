@@ -12,15 +12,53 @@ final class InstalledAppCollectionViewCell: UICollectionViewCell
 {
     var bundleIdentifier: String?
     private(set) var deactivateBadge: UIView?
-    
+    private(set) var updateMarkerView: UIStackView?
+    private(set) var updateMarkerLabel: UILabel?
+
     @IBOutlet var bannerView: AppBannerView!
-    
+
     override func awakeFromNib()
     {
         super.awakeFromNib()
-        
+
         self.contentView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.contentView.preservesSuperviewLayoutMargins = true
+
+        // Ann's fork: inline update marker (red dot + "可更新到
+        // X.Y.Z") sitting right after the app name. Replaces the
+        // update cards that used to live in their own section —
+        // other apps are now marked on their own rows, and the
+        // update itself happens on the app's detail page.
+        let updateDot = UIView()
+        updateDot.translatesAutoresizingMaskIntoConstraints = false
+        updateDot.backgroundColor = .systemRed
+        updateDot.layer.cornerRadius = 4
+        NSLayoutConstraint.activate([
+            updateDot.widthAnchor.constraint(equalToConstant: 8),
+            updateDot.heightAnchor.constraint(equalToConstant: 8)
+        ])
+
+        let updateLabel = UILabel()
+        updateLabel.font = UIFont.systemFont(ofSize: 11)
+        updateLabel.textColor = .secondaryLabel
+        updateLabel.lineBreakMode = .byTruncatingTail
+
+        let updateMarker = UIStackView(arrangedSubviews: [updateDot, updateLabel])
+        updateMarker.translatesAutoresizingMaskIntoConstraints = false
+        updateMarker.axis = .horizontal
+        updateMarker.alignment = .center
+        updateMarker.spacing = 4
+        updateMarker.isHidden = true
+        self.addSubview(updateMarker)
+
+        NSLayoutConstraint.activate([
+            updateMarker.leadingAnchor.constraint(equalTo: self.bannerView.titleLabel.trailingAnchor, constant: 6),
+            updateMarker.centerYAnchor.constraint(equalTo: self.bannerView.titleLabel.centerYAnchor),
+            updateMarker.trailingAnchor.constraint(lessThanOrEqualTo: self.bannerView.button.leadingAnchor, constant: -8)
+        ])
+
+        self.updateMarkerView = updateMarker
+        self.updateMarkerLabel = updateLabel
         
         let deactivateBadge = UIView()
         deactivateBadge.translatesAutoresizingMaskIntoConstraints = false
@@ -54,6 +92,25 @@ final class InstalledAppCollectionViewCell: UICollectionViewCell
     override func prepareForReuse() {
         super.prepareForReuse()
         self.bannerView?.button?.resetDisplayState()
+        self.setUpdateMarker(version: nil)
+    }
+
+    /// Shows or hides the inline update marker. Pass the new
+    /// version's display string, or nil for no marker.
+    func setUpdateMarker(version: String?)
+    {
+        if let version
+        {
+            // Chinese literal on purpose: no translation-table
+            // entry, and Chinese passes through unchanged.
+            self.updateMarkerLabel?.text = "可更新到 \(version)"
+            self.updateMarkerView?.isHidden = false
+        }
+        else
+        {
+            self.updateMarkerLabel?.text = nil
+            self.updateMarkerView?.isHidden = true
+        }
     }
 }
 
@@ -81,28 +138,5 @@ final class NoUpdatesCollectionViewCell: UICollectionViewCell
         
         self.button.setTitle("", for: .normal)
         self.button.setImage(image, for: .normal)
-    }
-}
-
-final class UpdatesCollectionHeaderView: UICollectionReusableView
-{
-    let button = PillButton(type: .system)
-    
-    override init(frame: CGRect)
-    {
-        super.init(frame: frame)
-        
-        self.button.translatesAutoresizingMaskIntoConstraints = false
-        self.button.setTitle(">", for: .normal)
-        self.addSubview(self.button)
-        
-        NSLayoutConstraint.activate([self.button.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -20),
-                                     self.button.topAnchor.constraint(equalTo: self.topAnchor),
-                                     self.button.widthAnchor.constraint(equalToConstant: 50),
-                                     self.button.heightAnchor.constraint(equalToConstant: 26)])
-    }
-    
-    required init?(coder aDecoder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
     }
 }

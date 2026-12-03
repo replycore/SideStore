@@ -18,14 +18,11 @@ import SemanticVersion
 
 import Nuke
 
-private let maximumCollapsedUpdatesCount = 2
-
 extension MyAppsViewController
 {
     private enum Section: Int, CaseIterable
     {
         case noUpdates
-        case updates
         case activeApps
         case inactiveApps
     }
@@ -40,17 +37,17 @@ class MyAppsViewController: UICollectionViewController
     
     private lazy var dataSource = self.makeDataSource()
     private lazy var noUpdatesDataSource = self.makeNoUpdatesDataSource()
-    private lazy var updatesDataSource = self.makeUpdatesDataSource()
     private lazy var activeAppsDataSource = self.makeActiveAppsDataSource()
     private lazy var inactiveAppsDataSource = self.makeInactiveAppsDataSource()
     private lazy var unsupportedUpdates = Set<StoreApp>()
-    
-    private var prototypeUpdateCell: UpdateCollectionViewCell!
+
     private var sideloadingProgressView: UIProgressView!
-    
+
     // State
-    private var isUpdateSectionCollapsed = true
-    private var expandedAppUpdates = Set<String>()
+    /// Ann's fork: set once the self-update alert has actually
+    /// been presented — it is offered at most once per launch.
+    private static var didPresentSelfUpdateAlert = false
+
     private var isRefreshingAllApps = false
     private var refreshGroup: RefreshGroup?
     private var sideloadingProgress: Progress?
@@ -65,9 +62,6 @@ class MyAppsViewController: UICollectionViewController
     private var pendingImportURL: URL?
     
     private var minimuxerStatusCheckTask: Task<Void, Never>?
-    
-    // Cache
-    private var cachedUpdateSizes = [String: CGSize]()
     
     private var activeTeam: ALTTeam?
     
@@ -109,7 +103,6 @@ class MyAppsViewController: UICollectionViewController
         #endif
 
         // Allows us to intercept delegate callbacks.
-        self.updatesDataSource.fetchedResultsController.delegate = self
         self.activeAppsDataSource.fetchedResultsController.delegate = self
         self.inactiveAppsDataSource.fetchedResultsController.delegate = self
         
@@ -122,11 +115,6 @@ class MyAppsViewController: UICollectionViewController
         self.collectionView.dragInteractionEnabled = false
         #endif
                 
-        self.prototypeUpdateCell = UpdateCollectionViewCell.instantiate(with: UpdateCollectionViewCell.nib)
-        self.prototypeUpdateCell.contentView.translatesAutoresizingMaskIntoConstraints = false
-        
-        self.collectionView.register(UpdateCollectionViewCell.nib, forCellWithReuseIdentifier: "UpdateCell")
-        self.collectionView.register(UpdatesCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "UpdatesHeader")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "ActiveAppsHeader")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "InactiveAppsHeader")
         
@@ -216,6 +204,11 @@ class MyAppsViewController: UICollectionViewController
         }
 
         self.autoCheckForUpdatesIfNeeded()
+
+        // If an update for the host app itself is already known
+        // (checked earlier, or a previous attempt was skipped
+        // because something was busy), offer it now.
+        self.presentSelfUpdateAlertIfNeeded()
     }
 
     private static let lastUpdateCheckKey = "vaeann.lastUpdateCheckDate"
@@ -367,7 +360,7 @@ private extension MyAppsViewController
 {
     func makeDataSource() -> CompositeCollectionViewPrefetchingDataSource<InstalledApp, UIImage>
     {
-        let dataSource = CompositeCollectionViewPrefetchingDataSource<InstalledApp, UIImage>(dataSources: [self.noUpdatesDataSource, self.updatesDataSource, self.activeAppsDataSource, self.inactiveAppsDataSource])
+        let dataSource = CompositeCollectionViewPrefetchingDataSource<InstalledApp, UIImage>(dataSources: [self.noUpdatesDataSource, self.activeAppsDataSource, self.inactiveAppsDataSource])
         dataSource.proxy = self
         return dataSource
     }
@@ -405,112 +398,6 @@ private extension MyAppsViewController
         }
         
         return dynamicDataSource
-    }
-    
-    func makeUpdatesDataSource() -> FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>
-    {
-        let fetchRequest = InstalledApp.supportedUpdatesFetchRequest()
-        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \InstalledApp.storeApp?.latestSupportedVersion?.date, ascending: false),
-                                        NSSortDescriptor(keyPath: \InstalledApp.name, ascending: true)]
-        fetchRequest.returnsObjectsAsFaults = false
-        
-        let dataSource = FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>(fetchRequest: fetchRequest, managedObjectContext: DatabaseManager.shared.viewContext)
-        dataSource.liveFetchLimit = maximumCollapsedUpdatesCount
-        dataSource.cellIdentifierHandler = { _ in "UpdateCell" }
-        dataSource.cellConfigurationHandler = { [weak self] (cell, installedApp, indexPath) in
-            guard let self = self else { return }
-            guard let app = installedApp.storeApp, let latestSupportedVersion = app.latestSupportedVersion else { return }
-            
-            let cell = cell as! UpdateCollectionViewCell
-            cell.layoutMargins.left = self.view.layoutMargins.left
-            cell.layoutMargins.right = self.view.layoutMargins.right
-            
-            cell.tintColor = app.tintColor ?? .altPrimary
-            cell.versionDescriptionTextView.maximumNumberOfLines = 3
-            cell.versionDescriptionTextView.text = latestSupportedVersion.localizedDescription ?? "nil"
-            
-            if cell.bundleIdentifier != app.bundleIdentifier
-            {
-                cell.bundleIdentifier = app.bundleIdentifier
-                cell.bannerView.iconImageView.image = nil
-                cell.bannerView.iconImageView.isIndicatingActivity = true
-            }
-            
-            cell.bannerView.button.isIndicatingActivity = false
-            cell.updateButton.isIndicatingActivity = false
-            cell.updateButton.progress = nil
-            cell.bannerView.configure(for: app, action: .update)
-            
-            var versionText = latestSupportedVersion.localizedVersion
-
-            // If the app is SideStore itself, remove the build number to save space
-            if app.bundleIdentifier == Bundle.Info.appbundleIdentifier,
-               let version = SemanticVersion(latestSupportedVersion.version)
-            {
-                // leave out the build so that it doesnt take up much space
-                versionText = SemanticVersion(version.major, version.minor, version.patch, version.preRelease).description
-            }
-            
-            cell.bannerView.subtitleLabel.text = String(format: NSLocalizedString("Version %@", comment: ""), versionText)
-
-            let appName: String
-            
-            if ReleaseTrackType.betaTracks.contains(latestSupportedVersion.channel)
-            {
-                appName = String(format: NSLocalizedString("%@ beta", comment: ""), app.name)
-            }
-            else
-            {
-                appName = app.name
-            }
-            
-            let versionDate = Date().relativeDateString(since: latestSupportedVersion.date)
-            cell.bannerView.accessibilityLabel = String(format: NSLocalizedString("%@ %@ update. Released on %@.", comment: ""), appName, latestSupportedVersion.localizedVersion, versionDate)
-            
-            cell.bannerView.button.addTarget(self, action: #selector(MyAppsViewController.updateApp(_:)), for: .primaryActionTriggered)
-            cell.bannerView.button.accessibilityLabel = String(format: NSLocalizedString("Update %@", comment: ""), installedApp.name)
-            
-            cell.ignoreButton.addTarget(self, action: #selector(MyAppsViewController.ignoreUpdate(_:)), for: .touchUpInside)
-            
-            // Ann's fork: the visible update pill is the cell's own
-            // bottom-row button (the banner's built-in one is hidden
-            // on update cards). Mirror its configured title and wire
-            // the same action; updateApp(_:) reads everything off the
-            // sender, so progress and tap-to-cancel carry over as-is.
-            cell.updateButton.setTitle(cell.bannerView.button.title(for: .normal), for: .normal)
-            cell.updateButton.accessibilityLabel = cell.bannerView.button.accessibilityLabel
-            cell.updateButton.addTarget(self, action: #selector(MyAppsViewController.updateApp(_:)), for: .primaryActionTriggered)
-            
-            if self.expandedAppUpdates.contains(app.bundleIdentifier)
-            {
-                cell.mode = .expanded
-            }
-            else
-            {
-                cell.mode = .collapsed
-            }
-            
-            cell.versionDescriptionTextView.toggleButton.addTarget(self, action: #selector(MyAppsViewController.toggleUpdateCellMode(_:)), for: .primaryActionTriggered)
-
-            cell.setNeedsLayout()
-            cell.layoutIfNeeded()
-        }
-        dataSource.prefetchHandler = { (installedApp, indexPath) in
-            guard let iconURL = installedApp.storeApp?.iconURL else { return nil }
-            return try await ImagePipeline.shared.image(for: iconURL)
-        }
-        dataSource.prefetchCompletionHandler = { (cell, image, indexPath, error) in
-            let cell = cell as! UpdateCollectionViewCell
-            cell.bannerView.iconImageView.isIndicatingActivity = false
-            cell.bannerView.iconImageView.image = image
-            
-            if let error = error
-            {
-                debugLog("Error loading image: \(error)")
-            }
-        }
-        
-        return dataSource
     }
     
     func makeActiveAppsDataSource() -> FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>
@@ -591,6 +478,25 @@ private extension MyAppsViewController
             {
                 cell.bannerView.button.progress = nil
             }
+
+            // Ann's fork: inline update marker on the app's own
+            // row — the update cards are gone, so this (plus the
+            // detail page's update button) is how other apps
+            // offer updates now. Same source data the cards used:
+            // hasUpdate already respects the per-version ignore
+            // list, and it clears itself once the app is updated.
+            // The host app itself is excluded: its update is
+            // offered as an alert, never as a row marker.
+            if installedApp.bundleIdentifier != Bundle.Info.appbundleIdentifier,
+               installedApp.hasUpdate,
+               let latestVersion = installedApp.storeApp?.latestSupportedVersion
+            {
+                cell.setUpdateMarker(version: latestVersion.localizedVersion)
+            }
+            else
+            {
+                cell.setUpdateMarker(version: nil)
+            }
         }
         dataSource.prefetchHandler = { (item, indexPath) in
             return try await item.loadIcon()
@@ -600,10 +506,10 @@ private extension MyAppsViewController
             cell.bannerView.iconImageView.image = image
             cell.bannerView.iconImageView.isIndicatingActivity = false
         }
-        
+
         return dataSource
     }
-    
+
     func makeInactiveAppsDataSource() -> FetchedResultsCollectionViewPrefetchingDataSource<InstalledApp, UIImage>
     {
         let fetchRequest = InstalledApp.fetchRequest() as NSFetchRequest<InstalledApp>
@@ -661,7 +567,7 @@ private extension MyAppsViewController
             
             // Ensure no leftover progress from active apps cell reuse.
             cell.bannerView.button.progress = nil
-            
+
             if let progress = AppManager.shared.refreshProgress(for: installedApp), progress.fractionCompleted < 1.0
             {
                 cell.bannerView.button.progress = progress
@@ -670,6 +576,10 @@ private extension MyAppsViewController
             {
                 cell.bannerView.button.progress = nil
             }
+
+            // Inactive apps can't have updates (hasUpdate requires
+            // isActive); clear any marker left over from reuse.
+            cell.setUpdateMarker(version: nil)
         }
         dataSource.prefetchHandler = { (item, indexPath) in
             return try await item.loadIcon()
@@ -682,21 +592,6 @@ private extension MyAppsViewController
         
         return dataSource
     }
-    
-    func updateDataSource()
-    {
-        do
-        {
-            if self.updatesDataSource.fetchedResultsController.fetchedObjects == nil
-            {
-                try self.updatesDataSource.fetchedResultsController.performFetch()
-            }
-        }
-        catch
-        {
-            debugLog("[SideStore] Failed to fetch updates: \(error)")
-        }
-    }
 }
 
 private extension MyAppsViewController
@@ -704,23 +599,62 @@ private extension MyAppsViewController
     func update()
     {
         self.updateUnsupportedUpdates()
-        
-        if self.updatesDataSource.itemCount > 0
+
+        // Ann's fork: the updates section (and its fetched
+        // results controller) is gone, so count updates with a
+        // plain fetch. The fetch predicate reads the stored
+        // hasUpdate column, which can be stale, so filter by
+        // the live value too — the same value that drives the
+        // inline row markers and the self-update alert.
+        let updateCount = InstalledApp.fetch(InstalledApp.supportedUpdatesFetchRequest(), in: DatabaseManager.shared.viewContext)
+            .filter { $0.hasUpdate }
+            .count
+
+        if updateCount > 0
         {
-            self.navigationController?.tabBarItem.badgeValue = String(describing: self.updatesDataSource.itemCount)
-            UIApplication.shared.applicationIconBadgeNumber = Int(self.updatesDataSource.itemCount)
+            self.navigationController?.tabBarItem.badgeValue = String(describing: updateCount)
+            UIApplication.shared.applicationIconBadgeNumber = updateCount
         }
         else
         {
             self.navigationController?.tabBarItem.badgeValue = nil
             UIApplication.shared.applicationIconBadgeNumber = 0
         }
-        
+
         // Reloading collection view when not visible can mess with cell margins.
         guard self.isViewLoaded && self.view.window != nil else { return }
-        
+
         // Ann's fork: this used to reconfigure the "No Updates
         // Available" cell, which no longer exists.
+
+        self.presentSelfUpdateAlertIfNeeded()
+    }
+
+    /// Offers the host app's own update (standalone SideStore,
+    /// or the LiveContainer combo when running as its guest —
+    /// whichever entry InstalledApp.fetchAltStore finds) as an
+    /// alert instead of the old update card. Skips silently
+    /// while anything is being refreshed/installed, while
+    /// another controller is on top, or when this page is not
+    /// the visible one; a skipped attempt does not use up the
+    /// once-per-launch offer.
+    func presentSelfUpdateAlertIfNeeded()
+    {
+        guard !Self.didPresentSelfUpdateAlert else { return }
+        guard self.isViewLoaded, self.view.window != nil,
+              self.navigationController?.visibleViewController == self,
+              self.presentedViewController == nil
+        else { return }
+        guard !AppManager.shared.isActivelyManagingAnyApp else { return }
+
+        guard let installedApp = InstalledApp.fetchAltStore(in: DatabaseManager.shared.viewContext) else { return }
+
+        if SelfUpdateAlert.present(for: installedApp, from: self, onFinish: { [weak self] in
+            self?.update()
+        })
+        {
+            Self.didPresentSelfUpdateAlert = true
+        }
     }
     
     func updateUnsupportedUpdates()
@@ -819,76 +753,6 @@ private extension MyAppsViewController
 
 private extension MyAppsViewController
 {
-    @IBAction func toggleAppUpdates(_ sender: UIButton)
-    {
-        let visibleCells = self.collectionView.visibleCells
-        
-        self.collectionView.performBatchUpdates({
-            
-            self.isUpdateSectionCollapsed.toggle()
-            
-            UIView.animate(withDuration: 0.3, animations: {
-                if self.isUpdateSectionCollapsed
-                {
-                    self.updatesDataSource.liveFetchLimit = maximumCollapsedUpdatesCount
-                    self.expandedAppUpdates.removeAll()
-                    
-                    for case let cell as UpdateCollectionViewCell in visibleCells
-                    {
-                        cell.mode = .collapsed
-                    }
-                    
-                    self.cachedUpdateSizes.removeAll()
-                    
-                    sender.titleLabel?.transform = .identity
-                }
-                else
-                {
-                    self.updatesDataSource.liveFetchLimit = 0
-                    
-                    sender.titleLabel?.transform = CGAffineTransform.identity.rotated(by: .pi)
-                }
-            })
-            
-            self.collectionView.collectionViewLayout.invalidateLayout()
-            
-        }, completion: nil)
-    }
-    
-    @IBAction func toggleUpdateCellMode(_ sender: UIButton)
-    {
-        let point = self.collectionView.convert(sender.center, from: sender.superview)
-        guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
-        
-        let installedApp = self.dataSource.item(at: indexPath)
-        
-        let cell = self.collectionView.cellForItem(at: indexPath) as? UpdateCollectionViewCell
-        
-        // Toggle the state
-        if self.expandedAppUpdates.contains(installedApp.bundleIdentifier)
-        {
-            self.expandedAppUpdates.remove(installedApp.bundleIdentifier)
-            // Set collapsed mode on the cell
-            cell?.mode = .collapsed
-        }
-        else
-        {
-            self.expandedAppUpdates.insert(installedApp.bundleIdentifier)
-            // Set expanded mode on the cell
-            cell?.mode = .expanded
-        }
-        
-        // Clear cached size so it's recalculated
-        self.cachedUpdateSizes[installedApp.bundleIdentifier] = nil
-        
-        // Animate the change smoothly with a duration
-        UIView.animate(withDuration: 0.25) {
-            self.collectionView.performBatchUpdates({
-                self.collectionView.collectionViewLayout.invalidateLayout()
-            }, completion: nil)
-        }
-    }
-    
     @IBAction func refreshApp(_ sender: UIButton)
     {
         let point = self.collectionView.convert(sender.center, from: sender.superview)
@@ -949,63 +813,6 @@ private extension MyAppsViewController
             }
             #endif
         }
-    }
-    
-    @IBAction func updateApp(_ sender: UIButton)
-    {
-        let point = self.collectionView.convert(sender.center, from: sender.superview)
-        guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
-        
-        let installedApp = self.dataSource.item(at: indexPath)
-        
-        let previousProgress = AppManager.shared.installationProgress(for: installedApp)
-        guard previousProgress == nil else {
-            previousProgress?.cancel()
-            return
-        }
-        
-        let progress = AppManager.shared.update(installedApp, presentingViewController: self) { (result) in
-            DispatchQueue.main.async {
-                switch result
-                {
-                case .failure(let error) where error is CancellationError:
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
-                case .failure(let error):
-                    ToastView(error: error, opensLog: true).show(in: self)
-                    
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
-                case .success:
-                    debugLog("Updated app: \(installedApp.bundleIdentifier)")
-                    // No need to reload, since the the update cell is gone now.
-                }
-                
-                self.update()
-            }
-        }
-        
-        if let pillButton = sender as? PillButton
-        {
-            pillButton.progress = progress
-        }
-    }
-    
-    @IBAction func ignoreUpdate(_ sender: UIButton)
-    {
-        let point = self.collectionView.convert(sender.center, from: sender.superview)
-        guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
-        
-        let installedApp = self.dataSource.item(at: indexPath)
-        guard let latestVersion = installedApp.storeApp?.latestSupportedVersion else { return }
-        
-        // Ann's fork: remember this exact version as ignored, then
-        // refetch so the row disappears and the tab badge drops
-        // right away. A newer version will still be offered.
-        InstalledApp.ignoreUpdate(for: installedApp.bundleIdentifier, version: latestVersion.version)
-        
-        try? self.updatesDataSource.fetchedResultsController.performFetch()
-        self.update()
     }
     
     @IBAction func sideloadApp(_ sender: UIBarButtonItem)
@@ -2025,32 +1832,6 @@ extension MyAppsViewController
         switch section
         {
         case .noUpdates: return UICollectionReusableView()
-        case .updates:
-            let headerView = collectionView.dequeueReusableSupplementaryView(ofKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "UpdatesHeader", for: indexPath) as! UpdatesCollectionHeaderView
-            
-            UIView.performWithoutAnimation {
-                headerView.button.backgroundColor = UIColor.altPrimary.withAlphaComponent(0.15)
-                headerView.button.setTitle("▾", for: .normal)
-                headerView.button.titleLabel?.font = UIFont.boldSystemFont(ofSize: 28)
-                headerView.button.setTitleColor(.altPrimary, for: .normal)
-                headerView.button.addTarget(self, action: #selector(MyAppsViewController.toggleAppUpdates), for: .primaryActionTriggered)
-                
-                if self.isUpdateSectionCollapsed
-                {
-                    headerView.button.titleLabel?.transform = .identity
-                }
-                else
-                {
-                    headerView.button.titleLabel?.transform = CGAffineTransform.identity.rotated(by: .pi)
-                }
-                
-                headerView.isHidden = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 <= maximumCollapsedUpdatesCount)
-                
-                headerView.button.layoutIfNeeded()
-            }
-            
-            return headerView
-            
         case .activeApps where kind == UICollectionView.elementKindSectionHeader:
             let headerView = collectionView.dequeueReusableSupplementaryView(ofKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "ActiveAppsHeader", for: indexPath) as! InstalledAppsCollectionHeaderView
             
@@ -2147,18 +1928,6 @@ extension MyAppsViewController
         }
     }
     
-    override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath)
-    {
-        let section = Section.allCases[indexPath.section]
-        switch section
-        {
-        case .updates:
-            guard let cell = collectionView.cellForItem(at: indexPath) else { break }
-            self.performSegue(withIdentifier: "showUpdate", sender: cell)
-            
-        default: break
-        }
-    }
 }
 
 extension MyAppsViewController
@@ -2475,7 +2244,7 @@ extension MyAppsViewController
         let section = Section(rawValue: indexPath.section)!
         switch section
         {
-        case .updates, .noUpdates: return nil
+        case .noUpdates: return nil
         case .activeApps, .inactiveApps:
             let installedApp = self.dataSource.item(at: indexPath)
             guard !AppManager.shared.isActivelyManagingApp(withBundleID: installedApp.bundleIdentifier) else { return nil }
@@ -2517,27 +2286,7 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         case .noUpdates:
             let size = CGSize(width: collectionView.bounds.width, height: 44)
             return size
-            
-        case .updates:
-            let item = self.dataSource.item(at: indexPath)
-            
-            if let previousHeight = self.cachedUpdateSizes[item.bundleIdentifier]
-            {
-                return previousHeight
-            }
-            
-            // Manually change cell's width to prevent conflicting with UIView-Encapsulated-Layout-Width constraints.
-            self.prototypeUpdateCell.frame.size.width = collectionView.bounds.width
-            
-            self.dataSource.cellConfigurationHandler(self.prototypeUpdateCell, item, indexPath)
-            
-            let size = self.prototypeUpdateCell.systemLayoutSizeFitting(CGSize(width: collectionView.frame.width, height: UIView.layoutFittingCompressedSize.height),
-                                                                        withHorizontalFittingPriority: .required, // Width is fixed
-                                                                        verticalFittingPriority: .fittingSizeLevel) // Height can be as large as needed
-            
-            self.cachedUpdateSizes[item.bundleIdentifier] = size
-            return size
-            
+
         case .activeApps, .inactiveApps:
             return CGSize(width: collectionView.bounds.width, height: 88)
         }
@@ -2549,10 +2298,7 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         switch section
         {
         case .noUpdates: return .zero
-        case .updates:
-            let height: CGFloat = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 > maximumCollapsedUpdatesCount) ? 26 : 0
-            return CGSize(width: collectionView.bounds.width, height: height)
-            
+
         case .activeApps: return CGSize(width: collectionView.bounds.width, height: 48)
         case .inactiveApps where self.inactiveAppsDataSource.itemCount == 0: return .zero
         case .inactiveApps: return CGSize(width: collectionView.bounds.width, height: 48)
@@ -2583,8 +2329,7 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         switch section
         {
         case .noUpdates: return .zero
-        case .updates: return .zero
-            
+
         case .activeApps where self.inactiveAppsDataSource.itemCount == 0: return appIDsFooterSize()
         case .activeApps: return .zero
             
@@ -2599,7 +2344,6 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         switch section
         {
         case .noUpdates: return .zero
-        case .updates where self.updatesDataSource.itemCount == 0: return .zero
         default: return UIEdgeInsets(top: 12, left: 0, bottom: 20, right: 0)
         }
     }
@@ -2800,14 +2544,7 @@ extension MyAppsViewController: NSFetchedResultsControllerDelegate
             switch dataSource
             {
             case self.activeAppsDataSource: self.didChangeActiveApps = false
-            case self.updatesDataSource where !_viewDidAppear:
-                // Responding to NSFetchedResultsController updates before the collection view has
-                // been shown may throw exceptions because the collection view cannot accurately
-                // count the number of items before the update. However, if we manually call
-                // performBatchUpdates _before_ responding to updates, the collection view can get
-                // an accurate pre-update item count.
-                self.collectionView.performBatchUpdates(nil, completion: nil)
-                
+
             default: break
             }
         }
@@ -2866,19 +2603,7 @@ extension MyAppsViewController: NSFetchedResultsControllerDelegate
                         self.update()
                     }
                 }
-                
-            case self.updatesDataSource:
-                let previousUpdateCount = self.collectionView.numberOfItems(inSection: Section.updates.rawValue)
-                let updateCount = Int(self.updatesDataSource.itemCount)
-                
-                if previousUpdateCount > 0 && updateCount == 0
-                {
-                    // Ann's fork: no placeholder cell to insert
-                    // anymore, but unsupported updates still need
-                    // refreshing _before_ controllerDidChangeContent().
-                    self.updateUnsupportedUpdates()
-                }
-            
+
             default: break
             }
         }
@@ -2890,7 +2615,6 @@ extension MyAppsViewController: NSFetchedResultsControllerDelegate
     {
         switch controller
         {
-        case self.updatesDataSource.fetchedResultsController: return self.updatesDataSource
         case self.activeAppsDataSource.fetchedResultsController: return self.activeAppsDataSource
         case self.inactiveAppsDataSource.fetchedResultsController: return self.inactiveAppsDataSource
         default: return nil
@@ -2919,34 +2643,14 @@ extension MyAppsViewController: UIViewControllerPreviewingDelegate
     @available(iOS, deprecated: 13.0)
     func previewingContext(_ previewingContext: UIViewControllerPreviewing, viewControllerForLocation location: CGPoint) -> UIViewController?
     {
-        guard
-            let indexPath = self.collectionView.indexPathForItem(at: location),
-            let cell = self.collectionView.cellForItem(at: indexPath)
-        else { return nil }
-        
-        let section = Section.allCases[indexPath.section]
-        switch section
-        {
-        case .updates:
-            previewingContext.sourceRect = cell.frame
-            
-            let app = self.dataSource.item(at: indexPath)
-            guard let storeApp = app.storeApp else { return nil}
-            
-            let appViewController = AppViewController.makeAppViewController(app: storeApp)
-            return appViewController
-            
-        default: return nil
-        }
+        // Ann's fork: this used to preview update cells; the
+        // updates section is gone, so no previews remain.
+        return nil
     }
-    
+
     @available(iOS, deprecated: 13.0)
     func previewingContext(_ previewingContext: UIViewControllerPreviewing, commit viewControllerToCommit: UIViewController)
     {
-        let point = CGPoint(x: previewingContext.sourceRect.midX, y: previewingContext.sourceRect.midY)
-        guard let indexPath = self.collectionView.indexPathForItem(at: point), let cell = self.collectionView.cellForItem(at: indexPath) else { return }
-        
-        self.performSegue(withIdentifier: "showUpdate", sender: cell)
     }
 }
 
