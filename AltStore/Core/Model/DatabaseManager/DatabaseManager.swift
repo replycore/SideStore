@@ -282,6 +282,46 @@ public class DatabaseManager: @unchecked Sendable
                 }
             }
 
+            // One-time cleanup (Ann 2026-12-03): standalone
+            // copies that previously ran as (or shared a
+            // database era with) the combined app can carry
+            // the combined feed's source (vaeann/LiveContainer
+            // 1.0 apps_ss_lc.json) in their source list. Per
+            // Ann's rule — each form only ever sees its own
+            // sources — remove exactly that source, once, in
+            // standalone form only. Matching is by identifier,
+            // and a source's identifier IS its normalized URL,
+            // so a source Ann added herself with the identical
+            // URL is indistinguishable from the seeded one and
+            // would be removed too; any other source, seeded or
+            // manual, is left untouched. Apps installed from
+            // the combined source keep their records (detached),
+            // matching the upstream-residue cleanup above.
+            if Source.altStoreSourceURL.lastPathComponent != "apps_ss_lc.json",
+               !UserDefaults.standard.bool(forKey: "vaeann.standaloneCombinedSourceCleanupV1Done")
+            {
+                if let combinedFeedIdentifier = try? Source.sourceID(from: URL(string: "https://github.com/vaeann/LiveContainer/releases/download/1.0/apps_ss_lc.json")!),
+                   combinedFeedIdentifier != Source.altStoreIdentifier,
+                   let combinedSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), combinedFeedIdentifier), in: context)
+                {
+                    debugLog("[DatabaseManager] vaeann cleanup: removing combined-feed source '\(combinedSource.name)' (\(combinedFeedIdentifier)) from a standalone copy.")
+                    for app in combinedSource.apps
+                    {
+                        if app.installedApp == nil
+                        {
+                            context.delete(app)
+                        }
+                        else
+                        {
+                            app.source = nil
+                        }
+                    }
+                    context.delete(combinedSource)
+                }
+
+                UserDefaults.standard.set(true, forKey: "vaeann.standaloneCombinedSourceCleanupV1Done")
+            }
+
             // Seed the built-in source(s) (Ann 2026-12-01).
             // The address tells the two forms apart, and
             // each form only ever sees its own sources:
