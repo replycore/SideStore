@@ -124,7 +124,7 @@ private extension IntentHandler
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let installedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
-        let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false) { (result) in
+        let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false, refreshAttemptSource: .shortcut) { (result) in
             do
             {
                 let results = try result.get()

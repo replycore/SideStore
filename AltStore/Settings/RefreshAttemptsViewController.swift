@@ -8,6 +8,7 @@
 
 @preconcurrency import UIKit
 import CoreData
+import SwiftUI
 
 @objc(RefreshAttemptTableViewCell)
 private final class RefreshAttemptTableViewCell: UITableViewCell
@@ -15,6 +16,12 @@ private final class RefreshAttemptTableViewCell: UITableViewCell
     @IBOutlet var successLabel: UILabel!
     @IBOutlet var dateLabel: UILabel!
     @IBOutlet var errorDescriptionLabel: UILabel!
+    
+    /// Ann's fork: status icon at the head of the first line, added
+    /// in code because the storyboard cell predates it. Uses the
+    /// same SF Symbols as the Settings health check (see
+    /// RefreshAttemptStatusStyle).
+    private(set) var statusImageView: UIImageView?
     
     override func awakeFromNib()
     {
@@ -30,6 +37,34 @@ private final class RefreshAttemptTableViewCell: UITableViewCell
             traits.userInterfaceStyle == .dark ? .secondarySystemGroupedBackground : .systemGroupedBackground
         }
         self.backgroundConfiguration = backgroundConfiguration
+        
+        // Ann's fork: two-line record layout, rearranged from the
+        // storyboard's original [result + time / error] shape:
+        // line 1 is [status icon] [result · mode], line 2 is the
+        // date label moved onto its own row (datetime · counts ·
+        // renewed-until). The error label leaves the list — the
+        // failure reason now lives on the detail page.
+        if let titleStack = self.successLabel.superview as? UIStackView,
+           let verticalStack = titleStack.superview as? UIStackView
+        {
+            let imageView = UIImageView()
+            imageView.contentMode = .scaleAspectFit
+            imageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+            imageView.setContentHuggingPriority(.required, for: .horizontal)
+            imageView.setContentCompressionResistancePriority(.required, for: .horizontal)
+            titleStack.insertArrangedSubview(imageView, at: 0)
+            titleStack.distribution = .fill
+            titleStack.spacing = 6
+            titleStack.alignment = .center
+            self.statusImageView = imageView
+            
+            self.dateLabel.removeFromSuperview()
+            verticalStack.insertArrangedSubview(self.dateLabel, at: 1)
+            self.dateLabel.font = .systemFont(ofSize: 13)
+            self.dateLabel.textColor = .secondaryLabel
+            
+            self.errorDescriptionLabel.isHidden = true
+        }
     }
 }
 
@@ -37,10 +72,19 @@ final class RefreshAttemptsViewController: UITableViewController
 {
     private lazy var dataSource = self.makeDataSource()
     
-    private lazy var timeFormatter: DateFormatter = {
+    // Ann's fork: "12月3日 20:19" — the second line of each row.
+    private lazy var dateTimeFormatter: DateFormatter = {
         let dateFormatter = DateFormatter()
-        dateFormatter.dateStyle = .none
-        dateFormatter.timeStyle = .short
+        dateFormatter.locale = Locale(identifier: "zh_CN")
+        dateFormatter.dateFormat = "M月d日 HH:mm"
+        return dateFormatter
+    }()
+    
+    // Ann's fork: "12月10日" — the 续到 segment of the second line.
+    private lazy var expirationFormatter: DateFormatter = {
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: "zh_CN")
+        dateFormatter.dateFormat = "M月d日"
         return dateFormatter
     }()
     
@@ -90,20 +134,47 @@ private extension RefreshAttemptsViewController
         dataSource.rowAnimation = .fade
         dataSource.cellConfigurationHandler = { [weak self] (cell, attempt, indexPath) in
             let cell = cell as! RefreshAttemptTableViewCell
-            cell.dateLabel.text = self?.timeFormatter.string(from: attempt.date)
-            cell.errorDescriptionLabel.text = attempt.errorDescription
-            cell.selectionStyle = .none
+            cell.selectionStyle = .default
+            cell.accessoryType = .disclosureIndicator
             
-            if attempt.isSuccess
+            // Ann's fork: line 1 = status icon + result + mode
+            // (mode segment omitted for records that never stored
+            // one); line 2 = datetime + counts + renewed-until
+            // (each segment omitted when the record lacks it, e.g.
+            // pre-17_8 records show just the datetime).
+            let state = attempt.resultState
+            let style = state.statusStyle
+            cell.statusImageView?.image = UIImage(systemName: style.symbolName)
+            cell.statusImageView?.tintColor = style.uiColor
+            
+            var title = state.localizedTitle
+            if let mode = attempt.modeValue
             {
-                cell.successLabel.text = NSLocalizedString("Success", comment: "")
-                cell.successLabel.textColor = .refreshGreen
+                title += " · " + mode.displayName
             }
-            else
+            cell.successLabel.text = title
+            cell.successLabel.textColor = style.uiColor
+            
+            var detailSegments = [self?.dateTimeFormatter.string(from: attempt.date) ?? ""]
+            if let successCount = attempt.successCount?.intValue,
+               let failureCount = attempt.failureCount?.intValue,
+               successCount + failureCount > 0
             {
-                cell.successLabel.text = NSLocalizedString("Failure", comment: "")
-                cell.successLabel.textColor = .refreshRed
+                if failureCount == 0
+                {
+                    detailSegments.append("共 \(successCount) 个")
+                }
+                else
+                {
+                    detailSegments.append("成功 \(successCount) · 失败 \(failureCount)")
+                }
             }
+            if let earliestExpirationDate = attempt.earliestExpirationDate
+            {
+                detailSegments.append("续到 " + (self?.expirationFormatter.string(from: earliestExpirationDate) ?? ""))
+            }
+            cell.dateLabel.text = detailSegments.joined(separator: " · ")
+            cell.errorDescriptionLabel.text = nil
         }
         
         let placeholderView = PlaceholderView()
@@ -130,5 +201,17 @@ extension RefreshAttemptsViewController
         {
             return attempt.localizedDateString
         }
+    }
+    
+    // Ann's fork: tapping a record opens its detail page (per-app
+    // outcomes, mode, source, failure reason).
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)
+    {
+        tableView.deselectRow(at: indexPath, animated: true)
+        
+        let attempt = self.dataSource.item(at: indexPath)
+        let snapshot = RefreshAttemptDetailSnapshot(attempt: attempt)
+        let detailViewController = UIHostingController(rootView: RefreshAttemptDetailView(snapshot: snapshot))
+        self.navigationController?.pushViewController(detailViewController, animated: true)
     }
 }

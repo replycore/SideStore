@@ -13,6 +13,7 @@
 //  视为已中断，收尾成「已结束」让指令走无条件开蜂窝的兜底路径。
 //
 
+import CoreData
 import Foundation
 import UserNotifications
 
@@ -487,13 +488,20 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 guard !installedApps.isEmpty else
                 {
                     debugLog("[CellularWorkflow] Pipeline not started for session \(continuation): no usable apps after filtering")
+                    self?.saveRefreshAttemptRecord(identifier: continuation,
+                                                   isSuccess: true,
+                                                   errorDescription: nil,
+                                                   successCount: 0,
+                                                   failureCount: 0,
+                                                   earliestExpirationDate: nil,
+                                                   appResults: [])
                     self?.markFinished(continuation: continuation,
                                        summary: "没有可刷新的应用",
                                        notice: CellularWorkflowCompletionNotice(title: "蜂窝续签完成", body: "没有可刷新的应用"))
                     return
                 }
 
-                let operation = try AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false) { result in
+                let operation = try AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false, refreshAttemptSource: .workflow) { result in
                     self?.pipelineDidFinish(continuation: continuation, result: result)
                 }
                 _ = operation
@@ -502,6 +510,13 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             catch
             {
                 debugLog("[CellularWorkflow] Pipeline failed to start for session \(continuation): \(error.localizedDescription)")
+                self?.saveRefreshAttemptRecord(identifier: continuation,
+                                               isSuccess: false,
+                                               errorDescription: error.localizedDescription,
+                                               successCount: 0,
+                                               failureCount: 0,
+                                               earliestExpirationDate: nil,
+                                               appResults: [])
                 self?.markFinished(continuation: continuation,
                                    summary: "续签启动失败：\(error.localizedDescription)",
                                    notice: CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: "续签启动失败：\(Self.truncatedReason(error.localizedDescription))"))
@@ -515,37 +530,15 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         {
             let results = try result.get()
 
-            var succeeded = 0
-            var failed = 0
-            var firstFailureReason: String?
-            var earliestExpiration: Date?
-            // 按 bundle ID 排序遍历，让「第一个失败原因」每次取到的是同一条。
-            for (_, appResult) in results.sorted(by: { $0.key < $1.key })
-            {
-                switch appResult
-                {
-                case .success(let app):
-                    succeeded += 1
-                    // 新到期日取成功应用里最早的那个——最先到期的
-                    // 才是用户真正要盯的期限。对象在它自己的
-                    // context 里读，避免跨线程碰托管对象。
-                    var expiration: Date?
-                    if let context = app.managedObjectContext
-                    {
-                        context.performAndWait { expiration = app.expirationDate }
-                    }
-                    if let expiration, earliestExpiration == nil || expiration < earliestExpiration!
-                    {
-                        earliestExpiration = expiration
-                    }
-                case .failure(let error):
-                    failed += 1
-                    if firstFailureReason == nil
-                    {
-                        firstFailureReason = error.localizedDescription
-                    }
-                }
-            }
+            // 汇总口径与刷新记录共用一份（RefreshAttempt.summarize）：
+            // 按 bundle ID 排序遍历让「第一个失败原因」每次取到同一条；
+            // 新到期日取成功应用里最早的那个——最先到期的才是用户
+            // 真正要盯的期限；对象在它自己的 context 里读。
+            let tally = RefreshAttempt.summarize(results: results)
+            let succeeded = tally.succeededCount
+            let failed = tally.failedCount
+            let firstFailureReason = tally.firstError?.localizedDescription
+            let earliestExpiration = tally.earliestExpirationDate
 
             let notice: CellularWorkflowCompletionNotice
             if failed == 0
@@ -566,19 +559,70 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 }
                 notice = CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: body)
             }
+            self.saveRefreshAttemptRecord(identifier: continuation,
+                                          isSuccess: failed == 0,
+                                          errorDescription: firstFailureReason,
+                                          successCount: succeeded,
+                                          failureCount: failed,
+                                          earliestExpirationDate: earliestExpiration,
+                                          appResults: tally.appResults)
             self.markFinished(continuation: continuation, summary: "成功 \(succeeded) 个，失败 \(failed) 个", notice: notice)
         }
         catch OperationError.noInstalledApps
         {
+            self.saveRefreshAttemptRecord(identifier: continuation,
+                                          isSuccess: false,
+                                          errorDescription: OperationError.noInstalledApps.localizedDescription,
+                                          successCount: 0,
+                                          failureCount: 0,
+                                          earliestExpirationDate: nil,
+                                          appResults: [])
             self.markFinished(continuation: continuation,
                               summary: "没有可刷新的应用",
                               notice: CellularWorkflowCompletionNotice(title: "蜂窝续签完成", body: "没有可刷新的应用"))
         }
         catch
         {
+            self.saveRefreshAttemptRecord(identifier: continuation,
+                                          isSuccess: false,
+                                          errorDescription: error.localizedDescription,
+                                          successCount: 0,
+                                          failureCount: 0,
+                                          earliestExpirationDate: nil,
+                                          appResults: [])
             self.markFinished(continuation: continuation,
                               summary: "续签失败：\(error.localizedDescription)",
                               notice: CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: "续签失败：\(Self.truncatedReason(error.localizedDescription))"))
+        }
+    }
+
+    /// Ann's fork: 会话真正跑完时写一条刷新记录（方式=蜂窝续签
+    /// （工作流）、来源=工作流），与成败通知同口径——只从管线收尾
+    /// 的这几处调用；begin()/continueSession() 的孤儿对账收尾不写。
+    /// 管线那侧的 BackgroundRefreshAppsOperation 对工作流来源会
+    /// 跳过自己的记录，避免一轮跑出两条。
+    private func saveRefreshAttemptRecord(identifier: String,
+                                          isSuccess: Bool,
+                                          errorDescription: String?,
+                                          successCount: Int,
+                                          failureCount: Int,
+                                          earliestExpirationDate: Date?,
+                                          appResults: [RefreshAttempt.AppResult])
+    {
+        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+        context.performAndWait {
+            _ = RefreshAttempt(identifier: identifier,
+                               isSuccess: isSuccess,
+                               errorDescription: errorDescription,
+                               successCount: successCount,
+                               failureCount: failureCount,
+                               mode: .cellularWorkflow,
+                               source: .workflow,
+                               earliestExpirationDate: earliestExpirationDate,
+                               appResults: appResults,
+                               context: context)
+            do { try context.save() }
+            catch { debugLog("[CellularWorkflow] Failed to save refresh attempt record for session \(identifier): \(error.localizedDescription)") }
         }
     }
 

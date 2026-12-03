@@ -8,6 +8,7 @@
 
 @preconcurrency import UIKit
 import CoreData
+import Minimuxer
 
 
 private extension CFNotificationName {
@@ -38,6 +39,19 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
     var presentsFinishedNotification: Bool = true
     var ignoresServerNotFoundError: Bool = true
     
+    /// Ann's fork: what triggered this run, stored on the refresh
+    /// attempt record. Set by AppManager.backgroundRefresh right
+    /// before execute(), same pattern as presentsFinishedNotification.
+    /// Workflow-driven runs only borrow this operation as their
+    /// pipeline — their record is written by the coordinator from
+    /// the session result, so saveRefreshAttempt skips them.
+    var refreshAttemptSource: RefreshAttempt.Source = .backgroundFetch
+    
+    /// Ann's fork: how this run is being carried out, judged once
+    /// at execute() start (before any data toggling changes the
+    /// network picture). nil = cannot tell, record claims no mode.
+    private var refreshAttemptMode: RefreshAttempt.Mode?
+    
     private let refreshIdentifier: String = UUID().uuidString
     private var runningApplications: Set<String> = []
     
@@ -55,6 +69,8 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
         }
         try await super.executePreconditionCheck(parentProgress: parentProgress)
         self.setProgress(10)
+        
+        self.refreshAttemptMode = self.detectRefreshAttemptMode()
         
         let dbContext = self.context.dbBackgroundContext
         
@@ -237,8 +253,38 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
         }
     }
     
+    /// Ann's fork: judge the mode from the pipeline's own signals,
+    /// in order: a workflow session is driving this run; the
+    /// in-app cellular machinery is engaged (cellular refresh
+    /// enabled and no Wi-Fi — CellularRefreshManager.isCellularMode,
+    /// the same check PipelineRunner logs); Wi-Fi is up. Anything
+    /// else (e.g. no Wi-Fi but cellular refresh disabled, so the
+    /// run goes over plain cellular with no data toggling) is not
+    /// claimed as any mode.
+    private func detectRefreshAttemptMode() -> RefreshAttempt.Mode? {
+        if self.refreshAttemptSource == .workflow
+        {
+            return .cellularWorkflow
+        }
+        if CellularRefreshManager.shared.isCellularMode
+        {
+            return .cellularInApp
+        }
+        if minimuxer.network.isWifiSatisfied
+        {
+            return .wifi
+        }
+        return nil
+    }
+    
     private func saveRefreshAttempt(result: Result<[String: Result<InstalledApp, Error>], Error>, in context: NSManagedObjectContext) {
-        _ = RefreshAttempt(identifier: self.refreshIdentifier, result: result, context: context)
+        // Ann's fork: workflow-driven runs get their record from
+        // CellularWorkflowCoordinator (written from the session
+        // result when the session truly finishes); writing one here
+        // too would double-record every workflow run.
+        guard self.refreshAttemptSource != .workflow else { return }
+        
+        _ = RefreshAttempt(identifier: self.refreshIdentifier, result: result, mode: self.refreshAttemptMode, source: self.refreshAttemptSource, context: context)
         
         do { try context.save() }
         catch { debugLog("Failed to save refresh attempt. \(error.localizedDescription)") }

@@ -683,6 +683,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
     @discardableResult
     func backgroundRefresh(_ installedApps: [InstalledApp],
                            presentsNotifications: Bool = false,
+                           refreshAttemptSource: RefreshAttempt.Source = .backgroundFetch,
                            completionHandler: @escaping (Result<[String: Result<InstalledApp, Error>], Error>) -> Void) throws -> BackgroundRefreshAppsOperation
     {
         let dbBackgroundContext = DatabaseManager.shared.persistentContainer.newBackgroundContext()
@@ -691,6 +692,7 @@ final class AppManager: ObservableObject, @unchecked Sendable
         Task.detached {
             do {
                 backgroundRefreshAppsOperation.presentsFinishedNotification = presentsNotifications
+                backgroundRefreshAppsOperation.refreshAttemptSource = refreshAttemptSource
                 
                 let result = try await backgroundRefreshAppsOperation.execute()
                 completionHandler(.success(result))
