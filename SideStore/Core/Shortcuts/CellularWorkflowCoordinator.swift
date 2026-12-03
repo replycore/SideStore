@@ -436,7 +436,38 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 try await DatabaseManager.shared.start()
 
                 let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-                let installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+                let fetchedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+
+                // 工作流路径自己的选应用过滤（只这一条路，共用的
+                // fetchAppsForRefreshingAll 与应用内「刷新全部」不动）：
+                // 编号为空的残缺记录进管线必死在证书核对那一步——325
+                // 二合一真机日志实锤，Begin 点火的管线捞到一条
+                // bundleIdentifier 为 "" 的记录，VerifyCertificate 对
+                // ''（installedAppSerial 为 nil）失败，管线死在开关点
+                // 之前，整批陪葬。这类记录在任何路径上都不可能续签
+                // 成功，跳过并逐条留痕，剩下的照常点火；全是残缺记录
+                // 时不点火，会话直接以「没有可刷新的应用」收尾。
+                var installedApps: [InstalledApp] = []
+                installedApps.reserveCapacity(fetchedApps.count)
+                for app in fetchedApps
+                {
+                    if app.bundleIdentifier.isEmpty
+                    {
+                        debugLog("[CellularWorkflow] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                    }
+                    else
+                    {
+                        installedApps.append(app)
+                    }
+                }
+                debugLog("[CellularWorkflow] Pipeline app selection for session \(continuation): fetched \(fetchedApps.count), usable \(installedApps.count) (\(installedApps.map { $0.bundleIdentifier }))")
+
+                guard !installedApps.isEmpty else
+                {
+                    debugLog("[CellularWorkflow] Pipeline not started for session \(continuation): no usable apps after filtering")
+                    self?.markFinished(continuation: continuation, summary: "没有可刷新的应用")
+                    return
+                }
 
                 let operation = try AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false) { result in
                     self?.pipelineDidFinish(continuation: continuation, result: result)
