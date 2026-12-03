@@ -443,32 +443,46 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             {
                 try await DatabaseManager.shared.start()
 
-                let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-                let fetchedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+                // 取名单必须用常驻的主上下文（viewContext），不能用
+                // 一次性的 newBackgroundContext()：旧写法取完名单递给
+                // 管线后，那个临时上下文随即失活，管线在自己的上下文
+                // 里再读那条记录时 bundleIdentifier 读成空串，管线对
+                // "" 死在证书核对那一步（326 二合一真机日志同轮实证：
+                // 本处选取日志打印 usable ["com.kdt.livecontainer"]，
+                // 一秒后管线打印 refresh() called for apps: [""]）。
+                // viewContext 与应用内「刷新全部」
+                // （MyAppsViewController.refreshAllApps）同一口径，随
+                // 进程常驻，管线全程读它取到的记录都有效。取名单与
+                // 过滤都在 context.perform 里做完再交出去。
+                let context = DatabaseManager.shared.viewContext
+                let installedApps: [InstalledApp] = await context.perform {
+                    let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
 
-                // 工作流路径自己的选应用过滤（只这一条路，共用的
-                // fetchAppsForRefreshingAll 与应用内「刷新全部」不动）：
-                // 编号为空的残缺记录进管线必死在证书核对那一步——325
-                // 二合一真机日志实锤，Begin 点火的管线捞到一条
-                // bundleIdentifier 为 "" 的记录，VerifyCertificate 对
-                // ''（installedAppSerial 为 nil）失败，管线死在开关点
-                // 之前，整批陪葬。这类记录在任何路径上都不可能续签
-                // 成功，跳过并逐条留痕，剩下的照常点火；全是残缺记录
-                // 时不点火，会话直接以「没有可刷新的应用」收尾。
-                var installedApps: [InstalledApp] = []
-                installedApps.reserveCapacity(fetchedApps.count)
-                for app in fetchedApps
-                {
-                    if app.bundleIdentifier.isEmpty
+                    // 工作流路径自己的选应用过滤（只这一条路，共用的
+                    // fetchAppsForRefreshingAll 与应用内「刷新全部」不动）：
+                    // 编号为空的残缺记录进管线必死在证书核对那一步——325
+                    // 二合一真机日志实锤，Begin 点火的管线捞到一条
+                    // bundleIdentifier 为 "" 的记录，VerifyCertificate 对
+                    // ''（installedAppSerial 为 nil）失败，管线死在开关点
+                    // 之前，整批陪葬。这类记录在任何路径上都不可能续签
+                    // 成功，跳过并逐条留痕，剩下的照常点火；全是残缺记录
+                    // 时不点火，会话直接以「没有可刷新的应用」收尾。
+                    var usableApps: [InstalledApp] = []
+                    usableApps.reserveCapacity(fetchedApps.count)
+                    for app in fetchedApps
                     {
-                        debugLog("[CellularWorkflow] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                        if app.bundleIdentifier.isEmpty
+                        {
+                            debugLog("[CellularWorkflow] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                        }
+                        else
+                        {
+                            usableApps.append(app)
+                        }
                     }
-                    else
-                    {
-                        installedApps.append(app)
-                    }
+                    debugLog("[CellularWorkflow] Pipeline app selection for session \(continuation): fetched \(fetchedApps.count), usable \(usableApps.count) (\(usableApps.map { $0.bundleIdentifier }))")
+                    return usableApps
                 }
-                debugLog("[CellularWorkflow] Pipeline app selection for session \(continuation): fetched \(fetchedApps.count), usable \(installedApps.count) (\(installedApps.map { $0.bundleIdentifier }))")
 
                 guard !installedApps.isEmpty else
                 {
