@@ -183,6 +183,37 @@ public final class CellularRefreshManager: @unchecked Sendable {
             return false
         }
 
+        // 工作流模式（阶段 2）：有进行中的工作流会话时，不打开链接喊
+        // 快捷指令，改为向协调员登记期望（关）并挂起，等工头用「下一步」
+        // 确认。等不到确认就回退到下面原有的打开链接办法，绝不无限等；
+        // 没有会话时行为与旧版完全一致。
+        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession
+        {
+            let outcome = await CellularWorkflowCoordinator.shared.requestToggleAndWait(desired: false)
+            switch outcome
+            {
+            case .confirmed:
+                didTurnOffData = true
+                let effectiveBaseDelay = turnOffDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOffDataBaseDelay
+                await sleep(baseDelay: effectiveBaseDelay, addOnDelay: addOnDelay)
+                _ = await waitForMinimuxerReady(timeout: 2.0)
+                return true
+
+            case .cancelled:
+                // 任务被取消：不假装关成功，直接返回。管线自身的取消
+                // 检查会把流程带回 PipelineRunner 的收尾路径，
+                // 那里还会再调一次 turnOnDataIfNeeded 恢复数据。
+                debugLog("[CellularRefreshManager] Workflow turn-off wait cancelled, returning without toggling.")
+                return false
+
+            case .timedOut:
+                debugLog("[CellularRefreshManager] Workflow turn-off confirmation timed out, falling back to shortcut URL.")
+
+            case .noSession:
+                break
+            }
+        }
+
         let success = await turnOffData()
         if success {
             didTurnOffData = true
@@ -196,6 +227,28 @@ public final class CellularRefreshManager: @unchecked Sendable {
     @discardableResult
     public func turnOnDataIfNeeded(addOnDelay: TimeInterval = 0) async -> Bool {
         guard didTurnOffData else { return false }
+
+        // 工作流模式（阶段 2）：同 turnOffDataIfNeeded，登记期望（开）
+        // 并挂起等工头确认。但正在取消收尾时不挂起——直接落到下面
+        // 打开链接的老办法，尽快把数据恢复，兜底优先。
+        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession, !Task.isCancelled
+        {
+            let outcome = await CellularWorkflowCoordinator.shared.requestToggleAndWait(desired: true)
+            switch outcome
+            {
+            case .confirmed:
+                didTurnOffData = false
+                let effectiveBaseDelay = turnOnDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOnDataBaseDelay
+                await sleep(baseDelay: effectiveBaseDelay, addOnDelay: addOnDelay)
+                return true
+
+            case .timedOut:
+                debugLog("[CellularRefreshManager] Workflow turn-on confirmation timed out, falling back to shortcut URL.")
+
+            case .cancelled, .noSession:
+                break
+            }
+        }
 
         let success = await turnOnData()
         if success {

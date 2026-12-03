@@ -1,0 +1,500 @@
+//
+//  CellularWorkflowCoordinator.swift
+//  SideStore
+//
+//  蜂窝续签工作流协调员（阶段 2）：接真续签管线。
+//
+//  分工：快捷指令当工头，负责按纸条（CellularRenewalWorkflowStep）开关
+//  蜂窝数据；协调员是应用侧的账房——建会话、点火真管线、把管线在开关点
+//  的期望登记下来并挂起管线、等工头用「下一步」确认、把进展翻译成纸条。
+//
+//  会话状态落盘（App Group 容器的 CellularWorkflowSession.json），
+//  进程被杀后重启能读回对账：若存档会话未结束、但本进程并没有管线在跑，
+//  视为已中断，收尾成「已结束」让指令走无条件开蜂窝的兜底路径。
+//
+
+import Foundation
+
+/// 落盘的会话状态。字段刻意保持简单类型，方便跨进程/跨版本读写。
+struct CellularWorkflowSessionState: Codable
+{
+    /// 接续标识，会话的唯一 ID。
+    var continuation: String
+    /// 管线当前期望的蜂窝状态：true = 应该开着，false = 应该关着。
+    var desiredCellularEnabled: Bool
+    /// 是否正有管线挂起、等指令侧确认已按期望设定完蜂窝。
+    var awaitingConfirmation: Bool
+    /// 开关请求序号，每登记一次新请求 +1（防旧确认误放新请求）。
+    var requestSequence: Int
+    /// 已被「下一步」确认到的请求序号。
+    var confirmedSequence: Int
+    /// 已经通过纸条宣布给快捷指令的请求序号。协议关键：工头总是先按
+    /// 上一张纸条设定蜂窝、再调「下一步」——所以某次请求只能在被宣布
+    /// 之后的下一次「下一步」里被确认，绝不能在宣布它的同一次里确认。
+    var announcedSequence: Int
+    /// 管线是否已结束（成功、失败、取消都算结束）。
+    var finished: Bool
+    /// 结束时的结果摘要，如「成功 3 个，失败 1 个」或错误说明。
+    var resultSummary: String?
+    var createdAt: Date
+    var updatedAt: Date
+}
+
+/// 管线在开关点等待确认的结果。
+enum CellularWorkflowToggleOutcome
+{
+    /// 指令侧已确认按期望设定完蜂窝，可以继续。
+    case confirmed
+    /// 等待超时，调用方应回退到旧的打开链接办法。
+    case timedOut
+    /// 等待期间任务被取消。管理器的方法签名不是 throws（29 处调用点
+    /// 都是无 try 的 await，不能改签名），取消以 outcome 形式返回，
+    /// 调用方不得据此假装开关成功——管线自身的取消检查会把流程
+    /// 带回 PipelineRunner 的收尾路径（那里还会再调一次开数据）。
+    case cancelled
+    /// 没有活动会话，调用方走原有逻辑。
+    case noSession
+}
+
+@available(iOS 17.0, tvOS 17.0, *)
+final class CellularWorkflowCoordinator: @unchecked Sendable
+{
+    static let shared = CellularWorkflowCoordinator()
+
+    /// 管线在开关点等待确认的上限。等不到就回退旧办法（打开链接喊
+    /// TurnOffData / TurnOnData），绝不无限等——系统后台时间是硬顶。
+    static let toggleConfirmationTimeout: TimeInterval = 180
+
+    /// 「下一步」单次调用内，等待管线到达下一个开关点或结束的上限。
+    /// 超时就回当前状态的纸条，指令循环会再来问。
+    static let continuePollTimeout: TimeInterval = 25
+
+    private let lock = NSLock()
+    private var session: CellularWorkflowSessionState?
+    private var didLoadSession = false
+    /// 本进程是否有一条由 Begin 点火的管线在跑（不落盘，
+    /// 进程重启后自然为 false，落盘会话据此判断是否成了孤儿）。
+    private var pipelineRunningInThisProcess = false
+
+    private init() {}
+
+    // MARK: - 存档读写
+
+    private var sessionFileURL: URL? {
+        let directory = FileManager.default.altstoreSharedDirectory
+            ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        return directory?.appendingPathComponent("CellularWorkflowSession.json")
+    }
+
+    /// 必须在 lock 内调用。
+    private func loadSessionIfNeededLocked()
+    {
+        guard !self.didLoadSession else { return }
+        self.didLoadSession = true
+
+        guard let url = self.sessionFileURL,
+              let data = try? Data(contentsOf: url) else { return }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if let saved = try? decoder.decode(CellularWorkflowSessionState.self, from: data)
+        {
+            self.session = saved
+            debugLog("[CellularWorkflow] Loaded persisted session \(saved.continuation) (finished=\(saved.finished), desired=\(saved.desiredCellularEnabled))")
+        }
+    }
+
+    /// 必须在 lock 内调用。
+    private func persistLocked()
+    {
+        guard let url = self.sessionFileURL else { return }
+
+        guard let session = self.session else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(session)
+        {
+            try? data.write(to: url, options: [.atomic])
+        }
+    }
+
+    /// 必须在 lock 内调用。返回当前会话的快照副本。
+    private func snapshotLocked() -> CellularWorkflowSessionState?
+    {
+        self.loadSessionIfNeededLocked()
+        return self.session
+    }
+
+    private func makeStep(from state: CellularWorkflowSessionState) -> CellularRenewalWorkflowStep
+    {
+        return CellularRenewalWorkflowStep(continuation: state.continuation,
+                                           cellularEnabled: state.desiredCellularEnabled,
+                                           finished: state.finished)
+    }
+
+    // MARK: - 对 intent 的接口
+
+    /// 是否有进行中的（未结束）会话。CellularRefreshManager 的工作流
+    /// 分支靠它判断走不走新路；没有会话时一切行为与旧版完全一致。
+    var hasActiveSession: Bool {
+        return self.lock.withLock {
+            guard let session = self.snapshotLocked() else { return false }
+            return !session.finished
+        }
+    }
+
+    /// 实体查询用：按接续标识取该会话当前的纸条形状。
+    func step(forContinuation continuation: String) -> CellularRenewalWorkflowStep?
+    {
+        return self.lock.withLock {
+            guard let session = self.snapshotLocked(), session.continuation == continuation else { return nil }
+            return self.makeStep(from: session)
+        }
+    }
+
+    /// Begin：建会话并点火真管线，立即返回首张纸条，绝不等管线干完。
+    ///
+    /// 重入规则：若已有未结束会话且本进程的管线还活着，返回现有会话的
+    /// 纸条，不重复点火；若存档会话已成孤儿（进程被杀过、管线不在了），
+    /// 先把它对账收尾为「已中断」，再开新会话。
+    func begin() -> CellularRenewalWorkflowStep
+    {
+        let (step, continuationToStart): (CellularRenewalWorkflowStep, String?) = self.lock.withLock {
+            if let existing = self.snapshotLocked(), !existing.finished
+            {
+                if self.pipelineRunningInThisProcess
+                {
+                    debugLog("[CellularWorkflow] Begin: resuming existing session \(existing.continuation), not starting pipeline again")
+                    var resumed = existing
+                    // 若已有开关请求正等宣布，这张恢复纸条就是它的宣布。
+                    if resumed.awaitingConfirmation, resumed.requestSequence > resumed.announcedSequence
+                    {
+                        resumed.announcedSequence = resumed.requestSequence
+                        resumed.updatedAt = Date()
+                        self.session = resumed
+                        self.persistLocked()
+                    }
+                    return (self.makeStep(from: resumed), nil)
+                }
+                else
+                {
+                    debugLog("[CellularWorkflow] Begin: previous session \(existing.continuation) was orphaned (process restarted), closing it as interrupted")
+                    var orphaned = existing
+                    orphaned.finished = true
+                    orphaned.awaitingConfirmation = false
+                    orphaned.desiredCellularEnabled = true
+                    orphaned.resultSummary = "上次会话已中断（应用进程退出）"
+                    orphaned.updatedAt = Date()
+                    self.session = orphaned
+                    self.persistLocked()
+                }
+            }
+
+            let continuation = UUID().uuidString
+            let now = Date()
+            let session = CellularWorkflowSessionState(continuation: continuation,
+                                                       desiredCellularEnabled: true,
+                                                       awaitingConfirmation: false,
+                                                       requestSequence: 0,
+                                                       confirmedSequence: 0,
+                                                       announcedSequence: 0,
+                                                       finished: false,
+                                                       resultSummary: nil,
+                                                       createdAt: now,
+                                                       updatedAt: now)
+            self.session = session
+            self.pipelineRunningInThisProcess = true
+            self.persistLocked()
+            debugLog("[CellularWorkflow] Begin: created session \(continuation), starting refresh pipeline")
+            return (self.makeStep(from: session), continuation)
+        }
+
+        if let continuationToStart
+        {
+            self.startRefreshPipeline(continuation: continuationToStart)
+        }
+
+        return step
+    }
+
+    /// Continue：语义是「指令侧已按上一张纸条设定完蜂窝」。
+    /// 先确认掉上一张已宣布纸条对应的开关请求（放行管线），再短轮询
+    /// 等管线到达下一个开关点（宣布它）或结束，返回新纸条；管线还在
+    /// 埋头干活就回当前状态的纸条，指令循环会再来问。会话不存在或
+    /// 已成孤儿时返回「已结束」纸条，让指令走无条件开蜂窝收尾。
+    func continueSession(continuation: String) async -> CellularRenewalWorkflowStep
+    {
+        // 第一步：确认上一张已宣布纸条的请求（若它还挂着）。
+        // 本次调用稍后要宣布的新请求绝不能在本次里确认——
+        // 工头还没按它设定过蜂窝。
+        let sessionExists: Bool = self.lock.withLock {
+            guard var session = self.snapshotLocked(),
+                  session.continuation == continuation,
+                  !session.finished else { return false }
+
+            if session.awaitingConfirmation,
+               session.requestSequence == session.announcedSequence,
+               session.confirmedSequence < session.requestSequence
+            {
+                session.confirmedSequence = session.requestSequence
+                session.awaitingConfirmation = false
+                session.updatedAt = Date()
+                self.session = session
+                self.persistLocked()
+                debugLog("[CellularWorkflow] Continue: confirmed toggle request #\(session.requestSequence) (desired=\(session.desiredCellularEnabled)) for session \(continuation)")
+            }
+            return true
+        }
+
+        guard sessionExists else {
+            debugLog("[CellularWorkflow] Continue: unknown or finished session \(continuation), reporting finished")
+            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+        }
+
+        // 孤儿会话：管线不在本进程（进程被杀过），对账为已中断。
+        let isOrphaned: Bool = self.lock.withLock {
+            guard let session = self.snapshotLocked(), session.continuation == continuation else { return true }
+            return !session.finished && !self.pipelineRunningInThisProcess
+        }
+        if isOrphaned
+        {
+            self.lock.withLock {
+                if var session = self.snapshotLocked(), session.continuation == continuation, !session.finished
+                {
+                    session.finished = true
+                    session.awaitingConfirmation = false
+                    session.desiredCellularEnabled = true
+                    session.resultSummary = "会话已中断（应用进程退出）"
+                    session.updatedAt = Date()
+                    self.session = session
+                    self.persistLocked()
+                }
+            }
+            debugLog("[CellularWorkflow] Continue: session \(continuation) was orphaned, reporting finished")
+            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+        }
+
+        // 短轮询：等新开关请求出现（宣布它）或管线结束。
+        let deadline = Date().addingTimeInterval(Self.continuePollTimeout)
+        while Date() < deadline
+        {
+            let announced: CellularWorkflowSessionState? = self.lock.withLock {
+                guard var current = self.snapshotLocked(), current.continuation == continuation else { return nil }
+                if !current.finished,
+                   current.awaitingConfirmation,
+                   current.requestSequence > current.announcedSequence
+                {
+                    current.announcedSequence = current.requestSequence
+                    current.updatedAt = Date()
+                    self.session = current
+                    self.persistLocked()
+                    debugLog("[CellularWorkflow] Continue: announcing toggle request #\(current.requestSequence) (desired=\(current.desiredCellularEnabled)) for session \(continuation)")
+                }
+                return current
+            }
+            guard let current = announced else {
+                return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+            }
+            if current.finished
+            {
+                debugLog("[CellularWorkflow] Continue: session \(continuation) finished (\(current.resultSummary ?? "无摘要"))")
+                return self.makeStep(from: current)
+            }
+            if current.awaitingConfirmation, current.requestSequence <= current.announcedSequence
+            {
+                // 新请求已被本次轮询宣布，纸条交给工头，它设定完后
+                // 下一次 Continue 才会确认这条请求。
+                return self.makeStep(from: current)
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+
+        // 轮询超时：管线还在干活，回当前状态，指令会再来问。
+        let current: CellularWorkflowSessionState? = self.lock.withLock { self.snapshotLocked() }
+        guard let current, current.continuation == continuation else {
+            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+        }
+        debugLog("[CellularWorkflow] Continue: poll timed out for session \(continuation), returning current state (desired=\(current.desiredCellularEnabled), finished=\(current.finished))")
+        return self.makeStep(from: current)
+    }
+
+    /// Finish：收尾确认。会话已结束 → 清掉存档、返回 true；
+    /// 管线还在跑 → 不强杀、保留会话、返回 false；会话不存在 → false。
+    @discardableResult
+    func finishSession(continuation: String) -> Bool
+    {
+        return self.lock.withLock {
+            guard let session = self.snapshotLocked(), session.continuation == continuation else {
+                debugLog("[CellularWorkflow] Finish: unknown session \(continuation)")
+                return false
+            }
+
+            guard session.finished else {
+                debugLog("[CellularWorkflow] Finish: session \(continuation) still running, keeping session")
+                return false
+            }
+
+            debugLog("[CellularWorkflow] Finish: session \(continuation) confirmed finished (\(session.resultSummary ?? "无摘要")), clearing archive")
+            self.session = nil
+            self.persistLocked()
+            return true
+        }
+    }
+
+    // MARK: - 对管线（CellularRefreshManager）的接口
+
+    /// 管线在开关点调用：登记期望状态并挂起，直到 Continue 确认、
+    /// 超时或任务被取消。轮询检查，取消靠 Task.sleep 自然感知。
+    func requestToggleAndWait(desired: Bool) async -> CellularWorkflowToggleOutcome
+    {
+        let request: (continuation: String, sequence: Int)? = self.lock.withLock {
+            guard var session = self.snapshotLocked(), !session.finished else { return nil }
+            session.desiredCellularEnabled = desired
+            session.requestSequence += 1
+            session.awaitingConfirmation = true
+            session.updatedAt = Date()
+            self.session = session
+            self.persistLocked()
+            return (session.continuation, session.requestSequence)
+        }
+
+        guard let request else { return .noSession }
+
+        debugLog("[CellularWorkflow] Toggle requested #\(request.sequence): desiredCellularEnabled=\(desired), pipeline suspending until confirmation (timeout \(Self.toggleConfirmationTimeout)s)")
+
+        let deadline = Date().addingTimeInterval(Self.toggleConfirmationTimeout)
+        while Date() < deadline
+        {
+            do
+            {
+                try await Task.sleep(nanoseconds: 200_000_000)
+            }
+            catch
+            {
+                // 被取消：撤销本次挂起登记，立即返回，不假装成功。
+                self.lock.withLock {
+                    if var session = self.snapshotLocked(),
+                       session.continuation == request.continuation,
+                       session.requestSequence == request.sequence
+                    {
+                        session.awaitingConfirmation = false
+                        session.updatedAt = Date()
+                        self.session = session
+                        self.persistLocked()
+                    }
+                }
+                debugLog("[CellularWorkflow] Toggle wait #\(request.sequence) cancelled")
+                return .cancelled
+            }
+
+            let state: (confirmed: Bool, gone: Bool) = self.lock.withLock {
+                guard let session = self.snapshotLocked(), session.continuation == request.continuation else { return (false, true) }
+                if session.finished { return (true, false) }
+                return (session.confirmedSequence >= request.sequence, false)
+            }
+            if state.gone
+            {
+                debugLog("[CellularWorkflow] Toggle wait #\(request.sequence): session gone, letting pipeline proceed")
+                return .confirmed
+            }
+            if state.confirmed
+            {
+                debugLog("[CellularWorkflow] Toggle request #\(request.sequence) confirmed, pipeline resuming")
+                return .confirmed
+            }
+        }
+
+        // 超时：撤下挂起标记，免得迟到的确认误放已经回退旧办法的管线。
+        self.lock.withLock {
+            if var session = self.snapshotLocked(),
+               session.continuation == request.continuation,
+               session.requestSequence == request.sequence
+            {
+                session.awaitingConfirmation = false
+                session.updatedAt = Date()
+                self.session = session
+                self.persistLocked()
+            }
+        }
+        debugLog("[CellularWorkflow] Toggle request #\(request.sequence) timed out waiting for confirmation")
+        return .timedOut
+    }
+
+    // MARK: - 管线点火与收尾
+
+    /// 照 RefreshAllAppsIntent 的路径点火：detached 任务里启动
+    /// backgroundRefresh，立即返回不等完；完成回调里给会话写结束与摘要。
+    private func startRefreshPipeline(continuation: String)
+    {
+        Task.detached { [weak self] in
+            do
+            {
+                try await DatabaseManager.shared.start()
+
+                let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+                let installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+
+                let operation = try AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false) { result in
+                    self?.pipelineDidFinish(continuation: continuation, result: result)
+                }
+                _ = operation
+                debugLog("[CellularWorkflow] Pipeline started for session \(continuation) (\(installedApps.count) app(s))")
+            }
+            catch
+            {
+                debugLog("[CellularWorkflow] Pipeline failed to start for session \(continuation): \(error.localizedDescription)")
+                self?.markFinished(continuation: continuation, summary: "续签启动失败：\(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func pipelineDidFinish(continuation: String, result: Result<[String: Result<InstalledApp, Error>], Error>)
+    {
+        do
+        {
+            let results = try result.get()
+
+            var succeeded = 0
+            var failed = 0
+            for (_, appResult) in results
+            {
+                switch appResult
+                {
+                case .success: succeeded += 1
+                case .failure: failed += 1
+                }
+            }
+            self.markFinished(continuation: continuation, summary: "成功 \(succeeded) 个，失败 \(failed) 个")
+        }
+        catch OperationError.noInstalledApps
+        {
+            self.markFinished(continuation: continuation, summary: "没有可刷新的应用")
+        }
+        catch
+        {
+            self.markFinished(continuation: continuation, summary: "续签失败：\(error.localizedDescription)")
+        }
+    }
+
+    private func markFinished(continuation: String, summary: String)
+    {
+        self.lock.withLock {
+            self.pipelineRunningInThisProcess = false
+            guard var session = self.snapshotLocked(), session.continuation == continuation, !session.finished else { return }
+            session.finished = true
+            session.awaitingConfirmation = false
+            // 结束时纸条上的期望状态一律是「开着」，与指令侧
+            // 「结束前无条件开蜂窝」的收尾相配合。
+            session.desiredCellularEnabled = true
+            session.resultSummary = summary
+            session.updatedAt = Date()
+            self.session = session
+            self.persistLocked()
+            debugLog("[CellularWorkflow] Session \(continuation) finished: \(summary)")
+        }
+    }
+}
