@@ -335,6 +335,57 @@ public class DatabaseManager: @unchecked Sendable
                 UserDefaults.standard.set(true, forKey: "vaeann.standaloneCombinedSourceCleanupV1Done")
             }
 
+            // Mirror of the cleanup above (Ann 2026-12-03):
+            // combined copies that previously ran as (or
+            // shared a database era with) the standalone app
+            // can carry the standalone form's two seeded
+            // sources — her SideStore nightly feed
+            // (apps_sidestore.json) and her LiveContainer
+            // nightly feed (apps_nightly.json) — in their
+            // source list. Per the same rule, remove exactly
+            // those two sources in combined form. Unlike the
+            // standalone direction this is NOT one-time: Ann
+            // switches between forms, and a standalone run
+            // re-seeds both sources into the shared database,
+            // so a combined launch has to be able to remove
+            // them again. Matching is by identifier (the
+            // normalized URL), so a source Ann added herself
+            // with an identical URL is indistinguishable from
+            // the seeded one and would be removed too — the
+            // same caveat as the standalone direction; every
+            // other source, seeded or manual, is left
+            // untouched. Apps installed from a removed source
+            // keep their records (detached); the alignment at
+            // the end of this function re-points them at the
+            // combined feed's entries. Runs before the
+            // seeding and the alignment below, so it can
+            // never fight either.
+            if isCombinedForm
+            {
+                let standaloneFeedURLs = [AppConstants.Sources.vaeannSideStoreFeedURL, liveContainerFeedURL]
+                for feedURL in standaloneFeedURLs
+                {
+                    guard let feedIdentifier = try? Source.sourceID(from: feedURL),
+                          feedIdentifier != Source.altStoreIdentifier,
+                          let standaloneSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), feedIdentifier), in: context)
+                    else { continue }
+
+                    debugLog("[DatabaseManager] vaeann cleanup: removing standalone-feed source '\(standaloneSource.name)' (\(feedIdentifier)) from a combined copy.")
+                    for app in standaloneSource.apps
+                    {
+                        if app.installedApp == nil
+                        {
+                            context.delete(app)
+                        }
+                        else
+                        {
+                            app.source = nil
+                        }
+                    }
+                    context.delete(standaloneSource)
+                }
+            }
+
             // Seed the built-in source(s) (Ann 2026-12-01).
             // The address tells the two forms apart, and
             // each form only ever sees its own sources:
