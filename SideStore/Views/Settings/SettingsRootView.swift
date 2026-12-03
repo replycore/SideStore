@@ -381,7 +381,7 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
         navigationController.pushViewController(childVC, animated: true)
     }
 
-    // MARK: Socials (credits rows + footer)
+    // MARK: Credits links
 
     func openTwitter(username: String)
     {
@@ -395,32 +395,6 @@ final class SettingsRootCoordinator: NSObject, ObservableObject
         }
     }
 
-    func openMastodon(username: String)
-    {
-        // Rely on universal links to open app.
-        let components = username.split(separator: "@")
-        guard components.count == 2 else { return }
-
-        let server = String(components[1])
-        let username = "@" + String(components[0])
-
-        guard let serverURL = URL(string: "https://" + server) else { return }
-
-        let mastodonURL = serverURL.appendingPathComponent(username)
-        UIApplication.shared.open(mastodonURL, options: [:])
-    }
-
-    func openThreads(username: String)
-    {
-        // Rely on universal links to open app.
-        let safariURL = URL(string: "https://www.threads.net/@" + username)!
-        UIApplication.shared.open(safariURL, options: [:])
-    }
-
-    func openGitHub()
-    {
-        UIApplication.shared.open(AppConstants.URLs.sideStoreGitHub, options: [:])
-    }
 }
 
 #if !os(tvOS)
@@ -470,6 +444,15 @@ struct SettingsRootView: View
     @AppStorage("useSwiftUISettings") private var useSwiftUISettings: Bool = false
 
     @State private var versionCopied: Bool = false
+
+    // Ann's fork: state for the footer's Check for Updates row —
+    // whether the host app's own update is known to be available
+    // (red dot), the version shown on the row's right side, the
+    // in-flight flag, and the one-line result alert's text.
+    @State private var hasSelfUpdate: Bool = false
+    @State private var currentVersionText: String = ""
+    @State private var isCheckingForUpdates: Bool = false
+    @State private var checkFeedback: String?
 
     private var currentBetaTrack: String
     {
@@ -542,6 +525,19 @@ struct SettingsRootView: View
         .onAppear
         {
             self.coordinator.refreshAccount()
+            self.refreshSelfUpdateState()
+        }
+        .alert("检查更新", isPresented: Binding(
+            get: { self.checkFeedback != nil },
+            set: { if !$0 { self.checkFeedback = nil } }
+        ))
+        {
+            SwiftUI.Button("好")
+            {
+                self.checkFeedback = nil
+            }
+        } message: {
+            Text(self.checkFeedback ?? "")
         }
         .onChange(of: self.useSwiftUISettings)
         { _ in
@@ -995,7 +991,7 @@ struct SettingsRootView: View
         }
     }
 
-    // MARK: Footer (socials + version)
+    // MARK: Footer (check for updates + version)
 
     private var appVersionText: String
     {
@@ -1022,92 +1018,168 @@ struct SettingsRootView: View
 
     private var footerSection: some View
     {
-        Section
+        Group
         {
-            VStack(spacing: 10)
+            // Ann's fork: the social icon row and its "Follow
+            // SideStore for updates" line are gone; a Check for
+            // Updates row sits here instead, right below Credits.
+            Section
             {
-                HStack(spacing: 22)
-                {
-                    self.socialButton(imageName: "Mastodon")
-                    {
-                        self.coordinator.openMastodon(username: "@sidestoreio@fosstodon.org")
-                    }
-                    self.socialButton(imageName: "Threads")
-                    {
-                        self.coordinator.openThreads(username: "sidestore.io")
-                    }
-                    self.socialButton(imageName: "Twitter")
-                    {
-                        self.coordinator.openTwitter(username: "sidestoreio")
-                    }
-                    self.socialButton(imageName: "GitHub")
-                    {
-                        self.coordinator.openGitHub()
-                    }
-                }
-
-                Text(NSLocalizedString("Follow SideStore for updates", comment: ""))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
                 SwiftUI.Button
                 {
-                    self.copyVersion()
+                    self.checkForUpdates()
                 } label: {
-                    if self.versionCopied
+                    HStack
                     {
-                        HStack(spacing: 4)
+                        // Chinese literals on purpose for this
+                        // whole feature: no translation-table
+                        // entries, and Chinese passes through.
+                        Text("检查更新")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if self.hasSelfUpdate
                         {
-                            Text(NSLocalizedString("Copied!", comment: ""))
-                                .font(.subheadline)
-                            Text("✓")
-                                .foregroundStyle(.green)
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 8, height: 8)
                         }
-                    }
-                    else
-                    {
-                        VStack(spacing: 4)
+                        Text(self.currentVersionText)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        if self.isCheckingForUpdates
                         {
-                            if let lines = self.combinedVersionLines
-                            {
-                                Text(lines[0])
-                                    .font(.subheadline)
-                                Text(lines[1])
-                                    .font(.subheadline)
-                                Text(lines[2])
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            else
-                            {
-                                Text(self.appVersionText)
-                                    .font(.subheadline)
-                                Text(self.iosVersionText)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            ProgressView()
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .disabled(self.isCheckingForUpdates)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+
+            Section
+            {
+                VStack(spacing: 10)
+                {
+                    SwiftUI.Button
+                    {
+                        self.copyVersion()
+                    } label: {
+                        if self.versionCopied
+                        {
+                            HStack(spacing: 4)
+                            {
+                                Text(NSLocalizedString("Copied!", comment: ""))
+                                    .font(.subheadline)
+                                Text("✓")
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                        else
+                        {
+                            VStack(spacing: 4)
+                            {
+                                if let lines = self.combinedVersionLines
+                                {
+                                    Text(lines[0])
+                                        .font(.subheadline)
+                                    Text(lines[1])
+                                        .font(.subheadline)
+                                    Text(lines[2])
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                else
+                                {
+                                    Text(self.appVersionText)
+                                        .font(.subheadline)
+                                    Text(self.iosVersionText)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
-    private func socialButton(imageName: String, action: @escaping () -> Void) -> some View
+    /// Refreshes the Check for Updates row's red dot and
+    /// version text from the host app's own entry — the same
+    /// InstalledApp.fetchAltStore lookup the Apps page uses, so
+    /// both places always agree about which entry is "itself"
+    /// (standalone SideStore, or the LiveContainer combo when
+    /// running as its guest).
+    private func refreshSelfUpdateState()
     {
-        SwiftUI.Button(action: action)
+        let context = DatabaseManager.shared.viewContext
+        if let installedApp = InstalledApp.fetchAltStore(in: context)
         {
-            Image(imageName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 28, height: 28)
+            self.hasSelfUpdate = installedApp.hasUpdate
+            self.currentVersionText = installedApp.version
         }
-        .buttonStyle(.plain)
+        else
+        {
+            self.hasSelfUpdate = false
+            self.currentVersionText = Bundle.Info.activeBundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        }
+    }
+
+    /// Settings › Check for Updates: an explicit manual check,
+    /// so — exactly like pull-to-refresh on the Apps page — it
+    /// revives updates ignored earlier, and it stamps the
+    /// shared last-check time so the Apps page's hourly
+    /// auto-check doesn't immediately repeat the work. Found
+    /// updates get the same alert the Apps page pops; no update
+    /// and failures answer with a one-line alert instead.
+    private func checkForUpdates()
+    {
+        guard !self.isCheckingForUpdates else { return }
+        self.isCheckingForUpdates = true
+
+        InstalledApp.clearIgnoredUpdates()
+        UserDefaults.standard.set(Date(), forKey: "vaeann.lastUpdateCheckDate")
+
+        Task { @MainActor in
+            defer { self.isCheckingForUpdates = false }
+
+            do
+            {
+                let (_, context) = try await AppManager.shared.fetchSources()
+                try await context.performAsync {
+                    try context.save()
+                }
+            }
+            catch
+            {
+                self.refreshSelfUpdateState()
+                self.checkFeedback = (error as NSError).localizedDescription
+                return
+            }
+
+            self.refreshSelfUpdateState()
+
+            guard self.hasSelfUpdate,
+                  let host = self.coordinator.host,
+                  let installedApp = InstalledApp.fetchAltStore(in: DatabaseManager.shared.viewContext)
+            else
+            {
+                self.checkFeedback = "已是最新版本"
+                return
+            }
+
+            let presented = SelfUpdateAlert.present(for: installedApp, from: host, onFinish: {
+                self.refreshSelfUpdateState()
+            })
+            if !presented
+            {
+                self.checkFeedback = "已是最新版本"
+            }
+        }
     }
 
     /// Mirrors SettingsViewController.copyVersionLabelTapped().
