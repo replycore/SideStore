@@ -213,6 +213,19 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
+            // Shared form facts for Ann's cleanups, the
+            // seeding below, and the attachment alignment at
+            // the end of this function: which form is running
+            // is told by the built-in source address
+            // (LiveContainer's hook rewrites it to the
+            // combined feed in the combined app), and each
+            // form's own feeds are the ones named here. The
+            // OTHER form's feeds are "foreign" — their
+            // entries describe the wrong build flavour.
+            let isCombinedForm = Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+            let combinedFeedURL = URL(string: "https://github.com/vaeann/LiveContainer/releases/download/1.0/apps_ss_lc.json")!
+            let liveContainerFeedURL = URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!
+
             // Ann's fork (2026-12-01): the bundled
             // SideStore's built-in source is now HER
             // combined-build feed — LiveContainer's hook
@@ -297,10 +310,10 @@ public class DatabaseManager: @unchecked Sendable
             // manual, is left untouched. Apps installed from
             // the combined source keep their records (detached),
             // matching the upstream-residue cleanup above.
-            if Source.altStoreSourceURL.lastPathComponent != "apps_ss_lc.json",
+            if !isCombinedForm,
                !UserDefaults.standard.bool(forKey: "vaeann.standaloneCombinedSourceCleanupV1Done")
             {
-                if let combinedFeedIdentifier = try? Source.sourceID(from: URL(string: "https://github.com/vaeann/LiveContainer/releases/download/1.0/apps_ss_lc.json")!),
+                if let combinedFeedIdentifier = try? Source.sourceID(from: combinedFeedURL),
                    combinedFeedIdentifier != Source.altStoreIdentifier,
                    let combinedSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), combinedFeedIdentifier), in: context)
                 {
@@ -335,7 +348,7 @@ public class DatabaseManager: @unchecked Sendable
             // standalone LiveContainer she installs and
             // refreshes with this SideStore.
             var builtInSource: Source?
-            if Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+            if isCombinedForm
             {
                 if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
                 {
@@ -363,7 +376,6 @@ public class DatabaseManager: @unchecked Sendable
                 // Make sure to always update source URL to be current.
                 try! builtInSource?.setSourceURL(Source.altStoreSourceURL)
 
-                let liveContainerFeedURL = URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!
                 if let liveContainerSourceID = try? Source.sourceID(from: liveContainerFeedURL),
                    Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), liveContainerSourceID), in: context) == nil
                 {
@@ -579,7 +591,67 @@ public class DatabaseManager: @unchecked Sendable
             {
                 debugLog("[DatabaseManager] vaeann cleanup: corrected stored hasUpdate on \(correctedFlags) record(s).")
             }
-            
+
+            // Attachment alignment (Ann 2026-12-03, companion
+            // to the source cleanup from 7d7102f4): the two
+            // forms share one database, but an InstalledApp's
+            // storeApp can point at only ONE source's entry —
+            // and the combined feed and the standalone LC feed
+            // carry the same bundle ID (com.kdt.livecontainer)
+            // with different copy and different packages. A
+            // record attached while the other form was running
+            // therefore shows the wrong form's description on
+            // its detail page and draws its updates from the
+            // wrong form's package (seen on device: the
+            // standalone LC record wearing the combined entry,
+            // even after the combined source itself was already
+            // cleaned off the source list). Re-point such
+            // records at THIS form's own entry for the same
+            // bundle ID. This runs at every launch — Ann
+            // switches between forms, so a one-time fix would
+            // only move the problem to the other side — but it
+            // touches only cross-form residue: records with no
+            // entry, a detached entry (a cleanup above removed
+            // its source), or an entry from the other form's
+            // own feed. Records attached to third-party sources
+            // and records already attached to this form's entry
+            // are left exactly as they are, and when nothing is
+            // misaligned this block writes nothing. Residue
+            // with no entry in this form's own sources is kept
+            // as-is and logged, never force-attached. Runs
+            // after both cleanups and the seeding above, so it
+            // can only ever point at sources that survive.
+            let ownFeedURLs = isCombinedForm ? [Source.altStoreSourceURL] : [Source.altStoreSourceURL, liveContainerFeedURL]
+            let foreignFeedURLs = isCombinedForm ? [AppConstants.Sources.vaeannSideStoreFeedURL, liveContainerFeedURL] : [combinedFeedURL]
+            let ownSourceIDs = Set(ownFeedURLs.compactMap { try? Source.sourceID(from: $0) })
+            let foreignSourceIDs = Set(foreignFeedURLs.compactMap { try? Source.sourceID(from: $0) })
+
+            var ownAppsByBundleID: [String: StoreApp] = [:]
+            for source in Source.all(in: context) where ownSourceIDs.contains(source.identifier)
+            {
+                for app in source.apps where ownAppsByBundleID[app.bundleIdentifier] == nil
+                {
+                    ownAppsByBundleID[app.bundleIdentifier] = app
+                }
+            }
+
+            for record in InstalledApp.all(in: context)
+            {
+                let currentSourceID = record.storeApp?.source?.identifier
+                let isCrossFormResidue = record.storeApp == nil || record.storeApp?.source == nil || (currentSourceID != nil && foreignSourceIDs.contains(currentSourceID!))
+                guard isCrossFormResidue else { continue }
+
+                guard let target = ownAppsByBundleID[record.bundleIdentifier] else
+                {
+                    debugLog("[DatabaseManager] vaeann alignment: '\(record.bundleIdentifier)' is attached to cross-form residue, but this form's own sources carry no entry for it — leaving as-is.")
+                    continue
+                }
+                guard record.storeApp !== target else { continue }
+
+                debugLog("[DatabaseManager] vaeann alignment: '\(record.bundleIdentifier)' was attached to \(record.storeApp.map { "'\($0.name)' (source: \($0.source?.identifier ?? "detached"))" } ?? "no entry"); re-attaching to this form's entry '\(target.name)' (source: \(target.source?.identifier ?? "unknown")).")
+                record.storeApp = target
+            }
+
             try context.save()
         }
         
