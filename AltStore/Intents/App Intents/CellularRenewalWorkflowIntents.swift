@@ -136,7 +136,7 @@ return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: 
 func finishSession(continuation: String) -> Bool
 {
 let existed = self.lock.withLock {
-self.sessions.removeValue(forKey: continuation)!= nil
+self.sessions.removeValue(forKey: continuation) != nil
 }
 debugLog("[CellularRenewalWorkflow] Finish: session \(continuation), existed=\(existed)")
 return existed
@@ -146,7 +146,7 @@ return existed
 func step(forContinuation continuation: String) -> CellularRenewalWorkflowStep?
 {
 return self.lock.withLock {
-guard self.sessions[continuation]!= nil else { return nil}
+guard self.sessions[continuation] != nil else { return nil }
 return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: false)
 }
 }
