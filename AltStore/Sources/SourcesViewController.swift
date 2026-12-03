@@ -108,6 +108,12 @@ final class SourcesViewController: UICollectionViewController
 
         // self.navigationItem.rightBarButtonItem = self.editButtonItem
         
+        // AppStore-style updates entry: an "Update" button at the
+        // top-right. It opens the updates sheet (version bump
+        // only, per-row update + Update All); the update count
+        // itself badges this Sources tab (see TabBarController).
+        self.navigationItem.rightBarButtonItem = UIBarButtonItem(title: NSLocalizedString("Update", comment: ""), style: .plain, target: self, action: #selector(SourcesViewController.showAppUpdates))
+        
         NotificationCenter.default.addObserver(self, selector: #selector(SourcesViewController.showInstallingAppToastView(_:)), name: AppManager.willInstallAppFromNewSourceNotification, object: nil)
         
         self.update()
@@ -116,6 +122,11 @@ final class SourcesViewController: UICollectionViewController
     override func viewDidAppear(_ animated: Bool)
     {
         super.viewDidAppear(animated)
+        
+        // Refresh the Sources tab badge whenever this page is
+        // shown (updates may have been installed from the sheet
+        // or from the Apps tab while we were away).
+        (self.tabBarController as? TabBarController)?.updateSourcesUpdatesBadge()
         
         self.handleAddSourceDeepLink()
     }
@@ -421,6 +432,25 @@ private extension SourcesViewController
     func showSourceDetails(for source: Source)
     {
         self.performSegue(withIdentifier: "showSourceDetails", sender: source)
+    }
+    
+    // Opens the updates sheet (version bump only, per-row update
+    // + Update All, version tap opens the source detail page).
+    // The sheet is only useful when there is at least one update;
+    // opening it with none shows its empty state.
+    @objc private func showAppUpdates()
+    {
+        let updatableApps = AppUpdatesViewController.fetchUpdatableApps()
+        
+        let updatesViewController = AppUpdatesViewController(updatableApps: updatableApps) { [weak self] in
+            // An update finished inside the sheet: refresh the
+            // Sources tab badge right away.
+            (self?.tabBarController as? TabBarController)?.updateSourcesUpdatesBadge()
+        }
+        
+        let navigationController = UINavigationController(rootViewController: updatesViewController)
+        navigationController.modalPresentationStyle = .pageSheet
+        self.present(navigationController, animated: true)
     }
     
     func update()

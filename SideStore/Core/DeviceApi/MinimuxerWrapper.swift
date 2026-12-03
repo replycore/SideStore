@@ -151,8 +151,27 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
 
 public var minimuxerStatusPublisher: AnyPublisher<Result<Bool, Error>, Never> {
     minimuxer.core.statusPublisher
-        .map { result in
-            result.mapError { $0 as Error }
+        .flatMap { result -> AnyPublisher<Result<Bool, Error>, Never> in
+            switch result
+            {
+            case .success:
+                return Just(result.mapError { $0 as Error })
+                    .eraseToAnyPublisher()
+                
+            case .failure:
+                // A failure send usually means a transient
+                // path event just cleared the endpoint registration, not
+                // that the path is broken. Heal (re-bind + re-check,
+                // inside isMinimuxerReady) and publish the healed
+                // verdict instead of leaving a stale failure on screen.
+                return Future { promise in
+                    Task {
+                        let healed = await isMinimuxerReady()
+                        promise(.success(healed.mapError { $0 as Error }))
+                    }
+                }
+                .eraseToAnyPublisher()
+            }
         }
         .eraseToAnyPublisher()
 }
@@ -200,8 +219,36 @@ func getDeviceConnectionMode() async -> DeviceConnectionMode {
 }
 
 public func isMinimuxerReady() async -> Result<Bool, MinimuxerError> {
-    let isEnabled = CellularRefreshManager.shared.isEnabled
-    return await minimuxer.core.isReady(withNetworkCheck: !isEnabled)
+    // Environment detection only tests the loopback now: whether the
+    // minimuxer/loopback (10.7.0.1) is actually reachable. Wi-Fi is
+    // no longer part of the verdict — with the Loon loopback the
+    // refresh works over cellular too, so a missing Wi-Fi interface
+    // must not report "not ready" when the loopback is fine. The
+    // loopback reachability check (endpoint IP, utun, pairing) still
+    // runs and still fails honestly when the loopback is down.
+    let result = await minimuxer.core.isReady(withNetworkCheck: false)
+    
+    if case .failure(let error) = result
+    {
+        // A failed verdict is most often a stale endpoint
+        // registration (cleared by a transient path event during
+        // startup), not a broken path — the same reason tapping
+        // Confirm in Connection Config turns its indicator green:
+        // that button re-binds the config and re-checks. Do that here
+        // before reporting failure, so no caller (status dot, refresh
+        // gate, intents) ever acts on a stale verdict.
+        debugLog("[SideStore] isMinimuxerReady: initial check failed (\(error)); re-binding connection config and re-checking")
+        await bindConnectionConfig()
+        
+        let retryResult = await minimuxer.core.isReady(withNetworkCheck: false)
+        if case .failure(let retryError) = retryResult
+        {
+            debugLog("[SideStore] isMinimuxerReady: still failing after re-bind (\(retryError))")
+        }
+        return retryResult
+    }
+    
+    return result
 }
 
 public func ensureMinimuxerReady() async throws {

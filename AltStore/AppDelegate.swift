@@ -13,6 +13,7 @@ import Intents
 import SideSign
 import CoreData
 import Nuke
+import Minimuxer
 
 extension AppDelegate
 {
@@ -471,9 +472,29 @@ extension AppDelegate
         
         guard UserDefaults.standard.isBackgroundRefreshEnabled else { return }
         
-        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        let installedApps = InstalledApp.fetchAppsForBackgroundRefresh(in: context)
-        _ = try? AppManager.shared.backgroundRefresh(installedApps, completionHandler: refreshAppsCompletionHandler)
+        // Snapshot the network now: the pipeline records this
+        // background refresh with the method (see
+        // PipelineRunner.perform). It is iOS-initiated, not a
+        // shortcut, but it is an automatic (non-manual) refresh,
+        // so it is classified by network state like the intents.
+        let method = RefreshMethod.intentMethod(isWifiSatisfied: minimuxer.network.isWifiSatisfied)
+
+        // 取名单必须用常驻的主上下文（viewContext），不能用
+        // 一次性的 newBackgroundContext()：旧写法取完名单递给
+        // 管线后，那个临时上下文随即失活，管线在自己的上下文
+        // 里再读那条记录时 bundleIdentifier 读成空串，管线死
+        // 在取描述文件那一步（与 RefreshAllAppsIntent 同一根
+        // 因）。viewContext 随进程常驻，管线全程读它取到的
+        // 记录都有效。取名单与过滤都在 context.perform 里
+        // 做完再交出去；编号为空的残缺记录跳过。
+        Task {
+            let context = DatabaseManager.shared.viewContext
+            let installedApps: [InstalledApp] = await context.perform {
+                let fetchedApps = InstalledApp.fetchAppsForBackgroundRefresh(in: context)
+                return fetchedApps.filter { !$0.bundleIdentifier.isEmpty }
+            }
+            _ = try? AppManager.shared.backgroundRefresh(installedApps, method: method, completionHandler: refreshAppsCompletionHandler)
+        }
     }
 }
 

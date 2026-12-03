@@ -1461,6 +1461,12 @@
                                                     <fontDescription key="fontDescription" type="system" pointSize="15"/>
                                                     <nil key="highlightedColor"/>
                                                 </label>
+                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" verticalHuggingPriority="251" text="Method" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="mTh-LR-9k2">
+                                                    <rect key="frame" x="0.0" y="47.333333333333336" width="362" height="17"/>
+                                                    <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                                    <color key="textColor" systemColor="secondaryLabelColor"/>
+                                                    <nil key="highlightedColor"/>
+                                                </label>
                                             </subviews>
                                         </stackView>
                                     </subviews>
@@ -1474,6 +1480,7 @@
                                 <connections>
                                     <outlet property="dateLabel" destination="4MX-Qv-H8V" id="Ixe-YP-rLv"/>
                                     <outlet property="errorDescriptionLabel" destination="7L1-AA-2yo" id="rjh-WP-XJS"/>
+                                    <outlet property="methodLabel" destination="mTh-LR-9k2" id="qW7-mR-3kP"/>
                                     <outlet property="successLabel" destination="SWb-Of-t97" id="k1K-qb-kZw"/>
                                 </connections>
                             </tableViewCell>

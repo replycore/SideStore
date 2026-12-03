@@ -123,7 +123,10 @@ final class HealthCheckViewModel: ObservableObject {
         let pairingVerified = (try? await fetchUDID(forceLive: true)) != nil
         let isRpPairing = minimuxer.core.pairingFileType == .rppairing
         let isPairingLoaded = minimuxer.core.isPairingFileLoaded
-        let readyResult = await minimuxer.core.isReady(withDDIMountCheck: true)
+        // Readiness here is loopback-only, like everywhere else:
+        // Wi-Fi is not part of the verdict, only whether the
+        // loopback is actually reachable.
+        let readyResult = await minimuxer.core.isReady(withNetworkCheck: false, withDDIMountCheck: true)
         let scanned = minimuxer.network.activeInterfaces
         
         return HealthCheckMetrics(

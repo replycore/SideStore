@@ -107,6 +107,11 @@ public final class AppBootManager {
     public nonisolated func performBootSequence() async {
         debugLog("[AppBootManager] performBootSequence() entered")
         defer { debugLog("[AppBootManager] performBootSequence() exited") }
+
+        // If a previous run died with cellular data off, restore it once.
+        // Fire-and-forget: must not block boot, and no-ops when nothing
+        // was left off.
+        Task { await CellularRefreshManager.shared.restoreDataIfLeftOff() }
         
         async let jitCheck: Void = {
             debugLog("[AppBootManager] performBootSequence(): JIT check starting")

@@ -106,3 +106,99 @@ final class UpdatesCollectionHeaderView: UICollectionReusableView
         fatalError("init(coder:) has not been implemented")
     }
 }
+
+// "Last refresh" header card at the very top of the My Apps tab.
+// Shows the most recent RefreshAttempt (method + time) from the
+// same store the Settings refresh-history page reads, with a
+// green/red outcome dot. Tapping the card is handled by
+// MyAppsViewController.didSelectItemAt, which pushes the
+// refresh-history page. Needs proper testing on device.
+final class LastRefreshCollectionViewCell: UICollectionViewCell
+{
+    private let cardView = UIView()
+    private let statusDotView = UIView()
+    private let titleLabel = UILabel()
+    private let detailLabel = UILabel()
+    private let chevronImageView = UIImageView()
+    
+    override init(frame: CGRect)
+    {
+        super.init(frame: frame)
+        
+        self.contentView.preservesSuperviewLayoutMargins = true
+        
+        self.cardView.translatesAutoresizingMaskIntoConstraints = false
+        self.cardView.layer.cornerRadius = 14
+        self.cardView.backgroundColor = .secondarySystemGroupedBackground
+        self.contentView.addSubview(self.cardView)
+        
+        self.statusDotView.translatesAutoresizingMaskIntoConstraints = false
+        self.statusDotView.layer.cornerRadius = 4
+        self.statusDotView.backgroundColor = .systemGray
+        self.cardView.addSubview(self.statusDotView)
+        
+        self.titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.titleLabel.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        self.titleLabel.textColor = .secondaryLabel
+        self.cardView.addSubview(self.titleLabel)
+        
+        self.detailLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.detailLabel.font = UIFont.systemFont(ofSize: 15)
+        self.detailLabel.textColor = .label
+        self.detailLabel.numberOfLines = 1
+        self.cardView.addSubview(self.detailLabel)
+        
+        self.chevronImageView.translatesAutoresizingMaskIntoConstraints = false
+        self.chevronImageView.image = UIImage(systemName: "chevron.right")
+        self.chevronImageView.tintColor = .tertiaryLabel
+        self.chevronImageView.contentMode = .scaleAspectFit
+        self.cardView.addSubview(self.chevronImageView)
+        
+        NSLayoutConstraint.activate([
+            self.cardView.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 20),
+            self.cardView.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -20),
+            self.cardView.topAnchor.constraint(equalTo: self.contentView.topAnchor, constant: 8),
+            self.cardView.bottomAnchor.constraint(equalTo: self.contentView.bottomAnchor, constant: -8),
+            
+            self.statusDotView.leadingAnchor.constraint(equalTo: self.cardView.leadingAnchor, constant: 14),
+            self.statusDotView.centerYAnchor.constraint(equalTo: self.cardView.centerYAnchor),
+            self.statusDotView.widthAnchor.constraint(equalToConstant: 8),
+            self.statusDotView.heightAnchor.constraint(equalToConstant: 8),
+            
+            self.titleLabel.leadingAnchor.constraint(equalTo: self.statusDotView.trailingAnchor, constant: 10),
+            self.titleLabel.topAnchor.constraint(equalTo: self.cardView.topAnchor, constant: 10),
+            self.titleLabel.trailingAnchor.constraint(equalTo: self.chevronImageView.leadingAnchor, constant: -8),
+            
+            self.detailLabel.leadingAnchor.constraint(equalTo: self.titleLabel.leadingAnchor),
+            self.detailLabel.topAnchor.constraint(equalTo: self.titleLabel.bottomAnchor, constant: 2),
+            self.detailLabel.trailingAnchor.constraint(equalTo: self.titleLabel.trailingAnchor),
+            self.detailLabel.bottomAnchor.constraint(lessThanOrEqualTo: self.cardView.bottomAnchor, constant: -10),
+            
+            self.chevronImageView.trailingAnchor.constraint(equalTo: self.cardView.trailingAnchor, constant: -14),
+            self.chevronImageView.centerYAnchor.constraint(equalTo: self.cardView.centerYAnchor),
+            self.chevronImageView.widthAnchor.constraint(equalToConstant: 12),
+            self.chevronImageView.heightAnchor.constraint(equalToConstant: 12),
+        ])
+    }
+    
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func configure(title: String, detail: String, isSuccess: Bool?)
+    {
+        self.titleLabel.text = title
+        self.detailLabel.text = detail
+        
+        // Outcome dot: green = last refresh succeeded, red = it
+        // failed, gray = nothing recorded yet.
+        switch isSuccess
+        {
+        case true: self.statusDotView.backgroundColor = .systemGreen
+        case false: self.statusDotView.backgroundColor = .systemRed
+        case nil: self.statusDotView.backgroundColor = .systemGray
+        }
+        
+        self.accessibilityLabel = "\(title) \(detail)"
+    }
+}

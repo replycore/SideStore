@@ -13,9 +13,10 @@ public extension Source
 {
 
     // @livecontainer
-    // Ann's fork: standalone builds default to her own feed;
-    // LiveContainer's hook rewrites this in the combined app.
-    @objc dynamic static let altStoreSourceURL = AppConstants.Sources.vaeannSideStoreFeedURL
+    // replycore fork: standalone builds default to this repo's
+    // own feed; LiveContainer's hook rewrites this in the
+    // combined app.
+    @objc dynamic static let altStoreSourceURL = AppConstants.Sources.replycoreSideStoreFeedURL
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
@@ -32,10 +33,10 @@ public extension Source
 
     static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
 
-    // Ann's fork: makes the built-in source for whichever
+    // replycore fork: makes the built-in source for whichever
     // feed altStoreSourceURL currently names — the combined
     // feed in the combined app (LiveContainer's hook points
-    // the URL there), her own SideStore feed standalone.
+    // the URL there), this repo's own SideStore feed standalone.
     // The placeholder name is replaced by the feed's own
     // name on first refresh.
     class func makeAltStoreSource(in context: NSManagedObjectContext, name: String = "LiveContainer + SideStore") -> Source

@@ -550,7 +550,8 @@ final class AppManager: ObservableObject, @unchecked Sendable
     func refresh(_ installedApps: [InstalledApp],
                  presentingViewController: UIViewController?,
                  dbContext: NSManagedObjectContext? = nil,
-                 group: RefreshGroup? = nil) -> RefreshGroup
+                 group: RefreshGroup? = nil,
+                 method: RefreshMethod? = nil) -> RefreshGroup
     {
         debugLog("[AppManager] refresh() called for apps: \(installedApps.map { $0.bundleIdentifier })")
         let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController)
@@ -562,12 +563,21 @@ final class AppManager: ObservableObject, @unchecked Sendable
             let context = self.getValidDbContext(dbContext)
             actualGroup = RefreshGroup(dbContext: context)
         }
+        actualGroup.refreshMethod = method
         
         actualGroup.activeTask = Task.detached {
             do {
                 try await self.pipelineRunner.perform(installedApps.map { .refresh($0) }, handler: pipelineHandler, group: actualGroup)
             } catch {
                 actualGroup.error = error
+                // The pipeline failed before it could record (e.g.
+                // minimuxer not ready / preflight). Record the failed
+                // refresh here, before reporting it, so the history
+                // (and the Apps-tab header) sees it. The success path
+                // records inside PipelineRunner.perform instead.
+                if let method = actualGroup.refreshMethod {
+                    RefreshAttempt.record(method: method, result: .failure(error))
+                }
                 let results = Dictionary(uniqueKeysWithValues: installedApps.map { ($0.bundleIdentifier, Result<InstalledApp, Error>.failure(error)) })
                 actualGroup.completionHandler?(results)
             }
@@ -683,11 +693,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
     @discardableResult
     func backgroundRefresh(_ installedApps: [InstalledApp],
                            presentsNotifications: Bool = false,
+                           method: RefreshMethod? = nil,
                            completionHandler: @escaping (Result<[String: Result<InstalledApp, Error>], Error>) -> Void) throws -> BackgroundRefreshAppsOperation
     {
         let dbBackgroundContext = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let context = StandaloneOperationContext(steps: .backgroundRefreshApps, dbBackgroundContext: dbBackgroundContext)
         let backgroundRefreshAppsOperation = try BackgroundRefreshAppsOperation(installedApps: installedApps, context: context)
+        backgroundRefreshAppsOperation.refreshMethod = method
         Task.detached {
             do {
                 backgroundRefreshAppsOperation.presentsFinishedNotification = presentsNotifications

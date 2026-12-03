@@ -57,17 +57,26 @@ final class VerifyCertificateOperation: BasePipelineOperation<InstallAppOperatio
             if !willResign {
                 debugLog("[VerifyCertificateOperation] Running in verification-only mode (!willResign) for '\(appName)'...")
                 
-                guard let installedApp = self.context.installedApp else {
-                    throw OperationError.invalidParameters("VerifyCertificateOperation: installedApp is missing in context.")
+                // A refresh is about to re-sign the app with the TARGET
+                // certificate (the active / override cert), so that is
+                // the certificate whose validity matters — NOT the cert
+                // the app was last signed with. The cached old cert can
+                // be stale or expired (e.g. the active cert was renewed
+                // since the last refresh) while the active cert is valid;
+                // validating the old cert would block a refresh that
+                // would succeed. Only fail the refresh when the cert it
+                // WILL use is revoked/expired. If there is no target
+                // certificate at all, skip verification — the signing
+                // step will still fail with a meaningful error if
+                // signing is genuinely broken.
+                if let targetCert = self.context.targetSigningCertificate?.x509 {
+                    let result = await validateCertificate(targetCert, portalCertificateSerials: portalCertificateSerials, signingCertificateSerial: signingCertificateSerial)
+                    finalStatus = result
+                    self.context.targetCertStatus = result
+                    try processValidationResult(result, description: "Target signing certificate", appName: appName, team: team)
+                } else {
+                    debugLog("[VerifyCertificateOperation] No target signing certificate for '\(appName)'; skipping verification.")
                 }
-                guard let lastSigningCert = CertificateManager.shared.getSigningCertificate(for: installedApp) else {
-                    throw OperationError.invalidParameters("Could not locate signing certificate for '\(appName)'.")
-                }
-                
-                let result = await validateCertificate(lastSigningCert, portalCertificateSerials: portalCertificateSerials, signingCertificateSerial: signingCertificateSerial)
-                finalStatus = result
-                self.context.targetCertStatus = result
-                try processValidationResult(result, description: "Target bundle binary certificate", appName: appName, team: team)
                 
             } else {
                 // resigning branch
@@ -131,7 +140,10 @@ final class VerifyCertificateOperation: BasePipelineOperation<InstallAppOperatio
          await DatabaseManager.shared.persistentContainer.performBackgroundTask { context in
              let predicate = NSPredicate(format: "%K == %@", #keyPath(InstalledApp.bundleIdentifier), bundleID)
              if let installedApp = InstalledApp.first(satisfying: predicate, in: context) {
-                 return (installedApp.name, installedApp.certificateSerialNumber, installedApp.certificateStatus)
+                 // Fall back to the bundle ID when the stored name is empty so
+                 // errors and logs name the app instead of showing ''.
+                 let displayName = installedApp.name.isEmpty ? bundleID : installedApp.name
+                 return (displayName, installedApp.certificateSerialNumber, installedApp.certificateStatus)
              }
              return (bundleID, nil, .valid(isCrossSigned: false))
          }

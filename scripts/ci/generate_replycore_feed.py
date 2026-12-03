@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generate Ann's standalone SideStore source feed (apps_sidestore.json).
+"""Generate replycore's standalone SideStore source feed (apps_sidestore.json).
 
 The standalone build's built-in source points at this feed in the
-vaeann/SideStore nightly release, so the standalone SideStore can
+replycore/SideStore nightly release, so the standalone SideStore can
 update itself. The feed is rebuilt from the committed template
 (scripts/ci/apps_sidestore.json) plus the just-built IPA: version
 and size come from the IPA itself, so the feed always describes
 the package sitting next to it in the release.
 
 Usage:
-    generate_vaeann_feed.py --ipa SideStore.ipa \
+    generate_replycore_feed.py --ipa SideStore.ipa \
         --template scripts/ci/apps_sidestore.json \
         --output apps_sidestore.json --commit <short-sha> \
         [--previous <previously published apps_sidestore.json>]
@@ -18,7 +18,10 @@ Channels: the nightly channel is rebuilt from the just-built IPA
 on every run. The stable / alpha channels only change on an
 explicit promotion, so they are carried over from the previously
 published feed when one is supplied (the committed template is
-the fallback for the first channeled build).
+the fallback for the first channeled build). A carried-over
+channel whose download points at vaeann's repo is a leftover
+from before the fork moved to replycore, not a promotion, and
+is dropped.
 """
 
 import argparse
@@ -67,6 +70,12 @@ def preserved_channels(previous_app, template_app):
             if not releases:
                 continue
             first = releases[0]
+            # A channel pointing at vaeann's repo is a leftover
+            # from before the fork moved to replycore, never a
+            # replycore promotion: drop it instead of carrying
+            # it over into the new feed.
+            if "github.com/vaeann/" in first.get("downloadURL", ""):
+                continue
             if track == "stable" and (
                 first.get("version") == "0.0.0"
                 or "/releases/download/nightly/" in first.get("downloadURL", "")

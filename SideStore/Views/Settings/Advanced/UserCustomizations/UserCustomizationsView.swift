@@ -49,6 +49,9 @@ struct UserCustomizationsView: View {
     @State private var isFileSizeVerificationEnabled: Bool = UserDefaults.standard.isFileSizeVerificationEnabled
     @State private var permissionCheckingDisabled: Bool = UserDefaults.standard.permissionCheckingDisabled
     @State private var isCellularRefreshEnabled: Bool = UserDefaults.standard.isCellularRefreshEnabled
+    @State private var isCellularRefreshSilent: Bool = UserDefaults.standard.isCellularRefreshSilent
+    @State private var isRenewalNotificationEnabled: Bool = UserDefaults.standard.isRenewalNotificationEnabled
+    @State private var renewalNotificationMode: RenewalNotificationMode = UserDefaults.standard.renewalNotificationMode
     @State private var turnOnDataShortcutName: String = UserDefaults.standard.turnOnDataShortcutName
     @State private var turnOffDataShortcutName: String = UserDefaults.standard.turnOffDataShortcutName
     @State private var turnOnBaseDelayText: String = {
@@ -234,6 +237,8 @@ struct UserCustomizationsView: View {
 
             cellularRefreshShortcutsSection
 
+            renewalNotificationSection
+
             Section {
                 ForEach(GatewayBackend.allCases, id: \.self) { backend in
                     SwiftUI.Button(action: {
@@ -406,6 +411,21 @@ struct UserCustomizationsView: View {
                 }
             }
 
+            Toggle(isOn: Binding(
+                get: { isCellularRefreshSilent },
+                set: { newValue in
+                    isCellularRefreshSilent = newValue
+                    CellularRefreshManager.shared.setSilent(newValue)
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Silent Cellular Refresh")
+                    Text("Skip the Shortcuts data toggle and refresh directly over the loopback with data left on")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
             SwiftUI.Button(action: openTurnOnShortcutDialog) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -472,6 +492,46 @@ struct UserCustomizationsView: View {
             }
         } header: {
             Text("CELLULAR REFRESH")
+        }
+    }
+
+    /// 续签通知总开关与方式（WiFi 与蜂窝两条路径共用）。
+    /// 开关默认开；方式默认“成功和失败都通知”。
+    @ViewBuilder
+    private var renewalNotificationSection: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { isRenewalNotificationEnabled },
+                set: { newValue in
+                    isRenewalNotificationEnabled = newValue
+                    UserDefaults.standard.isRenewalNotificationEnabled = newValue
+                }
+            )) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("续签通知")
+                    Text("续签完成或失败时发送通知，WiFi 与蜂窝续签都适用")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Picker("通知方式", selection: Binding(
+                get: { renewalNotificationMode },
+                set: { newValue in
+                    renewalNotificationMode = newValue
+                    UserDefaults.standard.renewalNotificationMode = newValue
+                }
+            )) {
+                ForEach(RenewalNotificationMode.allCases, id: \.self) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+            .pickerStyle(.menu)
+            .tint(Color(uiColor: themeManager.primaryColor))
+            .disabled(!isRenewalNotificationEnabled)
+            .opacity(isRenewalNotificationEnabled ? 1.0 : 0.5)
+        } header: {
+            Text("续签通知")
         }
     }
 

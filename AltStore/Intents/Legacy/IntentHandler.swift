@@ -9,6 +9,7 @@
 #if !os(tvOS)
 @preconcurrency import UIKit
 import Foundation
+import Minimuxer
 
 final class IntentHandler: NSObject, RefreshAllIntentHandling
 {
@@ -124,7 +125,10 @@ private extension IntentHandler
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let installedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
-        let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false) { (result) in
+        // Snapshot the network now: the pipeline records this
+        // refresh with the method (see PipelineRunner.perform).
+        let method = RefreshMethod.intentMethod(isWifiSatisfied: minimuxer.network.isWifiSatisfied)
+        let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false, method: method) { (result) in
             do
             {
                 let results = try result.get()

@@ -15,6 +15,7 @@ private final class RefreshAttemptTableViewCell: UITableViewCell
     @IBOutlet var successLabel: UILabel!
     @IBOutlet var dateLabel: UILabel!
     @IBOutlet var errorDescriptionLabel: UILabel!
+    @IBOutlet var methodLabel: UILabel!
     
     override func awakeFromNib()
     {
@@ -93,6 +94,17 @@ private extension RefreshAttemptsViewController
             cell.dateLabel.text = self?.timeFormatter.string(from: attempt.date)
             cell.errorDescriptionLabel.text = attempt.errorDescription
             cell.selectionStyle = .none
+            
+            if let method = attempt.refreshMethod
+            {
+                cell.methodLabel.text = method.localizedName
+                cell.methodLabel.isHidden = false
+            }
+            else
+            {
+                // Legacy rows predate the method field.
+                cell.methodLabel.isHidden = true
+            }
             
             if attempt.isSuccess
             {

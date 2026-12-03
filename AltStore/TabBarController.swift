@@ -44,6 +44,10 @@ final class TabBarController: UITabBarController
         super.viewDidLoad()
         debugLog("[TabBarController] viewDidLoad()")
         
+        // Open on My Apps by default (the storyboard order still
+        // puts Sources first; only the initial selection changes).
+        self.selectedIndex = Tab.myApps.rawValue
+        
         let sourcesNavigationController = self.viewControllers![Tab.sources.rawValue] as! UINavigationController
         self.sourcesViewController = sourcesNavigationController.viewControllers.first as? SourcesViewController
 
@@ -54,6 +58,58 @@ final class TabBarController: UITabBarController
         #if !os(tvOS)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
         #endif
+        
+        // Keep the Sources tab badge in sync whenever sources are
+        // fetched (the update count is only known after a check).
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.didFetchSource(_:)), name: AppManager.didFetchSourceNotification, object: nil)
+        
+        self.updateSourcesUpdatesBadge()
+    }
+    
+    /// Refreshes the Sources tab's update-count badge,
+    /// AppStore-style: the number of installed apps with a newer
+    /// version available from their source. No badge when there
+    /// are no updates. Called on source fetches, when the tab bar
+    /// appears, and whenever an update finishes anywhere.
+    func updateSourcesUpdatesBadge()
+    {
+        let fetchRequest = InstalledApp.supportedUpdatesFetchRequest()
+        let count = (try? DatabaseManager.shared.viewContext.count(for: fetchRequest)) ?? 0
+        
+        guard let sourcesNavigationController = self.viewControllers?[Tab.sources.rawValue] as? UINavigationController else { return }
+        // tabBarItem is an implicitly-unwrapped optional; bind it
+        // to an explicit non-optional type so it unwraps here
+        // instead of staying UITabBarItem? and failing below.
+        let tabBarItem: UITabBarItem = sourcesNavigationController.tabBarItem
+        
+        if count > 0
+        {
+            tabBarItem.badgeValue = String(count)
+            
+            // VoiceOver reads the tab title plus the count, so the
+            // badge is announced instead of being a silent number.
+            let tabTitle = tabBarItem.title ?? NSLocalizedString("Sources", comment: "")
+            if count == 1
+            {
+                tabBarItem.accessibilityLabel = String(format: NSLocalizedString("%@, 1 Update Available", comment: ""), tabTitle)
+            }
+            else
+            {
+                tabBarItem.accessibilityLabel = String(format: NSLocalizedString("%@, %@ Updates Available", comment: ""), tabTitle, NSNumber(value: count))
+            }
+        }
+        else
+        {
+            tabBarItem.badgeValue = nil
+            tabBarItem.accessibilityLabel = nil
+        }
+    }
+    
+    @objc private func didFetchSource(_ notification: Notification)
+    {
+        DispatchQueue.main.async {
+            self.updateSourcesUpdatesBadge()
+        }
     }
     
     @objc private func themeColorDidChange(_ notification: Notification)
@@ -80,6 +136,8 @@ final class TabBarController: UITabBarController
         debugLog("[TabBarController] viewDidAppear() — TabBarController is now visible")
         
         _viewDidAppear = true
+        
+        self.updateSourcesUpdatesBadge()
         
         if let (identifier, sender) = self.initialSegue
         {

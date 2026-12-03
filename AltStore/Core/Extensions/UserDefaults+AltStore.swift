@@ -497,6 +497,47 @@ public extension UserDefaults
         set { self.set(newValue, forKey: #function) }
     }
 
+    @objc var isCellularRefreshSilent: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// 续签通知总开关（WiFi 与蜂窝两条完成通知路径共用）。默认开：
+    /// 没写过时返回 true，这样快捷指令进程即使没跑过
+    /// registerDefaults 也能拿到默认值。
+    @objc var isRenewalNotificationEnabled: Bool {
+        get {
+            guard self.object(forKey: #function) != nil else { return true }
+            return self.bool(forKey: #function)
+        }
+        set { self.set(newValue, forKey: #function) }
+    }
+
+    /// 续签通知方式，默认全部通知（成功和失败都通知）。
+    /// internal：类型 RenewalNotificationMode 是 internal，public 属性不能用它。
+    internal var renewalNotificationMode: RenewalNotificationMode {
+        get {
+            _renewalNotificationMode.flatMap { RenewalNotificationMode(rawValue: $0) } ?? .all
+        }
+        set {
+            _renewalNotificationMode = newValue.rawValue
+        }
+    }
+    @objc(renewalNotificationMode) private var _renewalNotificationMode: String? {
+        get { self.string(forKey: "renewalNotificationMode") }
+        set { self.set(newValue, forKey: "renewalNotificationMode") }
+    }
+
+    // Persisted mirror of CellularRefreshManager's in-memory "data was turned
+    // off" flag. Set when data is turned off for a cellular refresh, cleared
+    // when it is restored. Survives process restarts so a run that died with
+    // data off can be recovered on next launch / next Begin instead of
+    // leaving data off forever (the in-memory flag alone is lost on restart).
+    @objc var cellularRefreshDataTurnedOff: Bool {
+        get { self.bool(forKey: #function) }
+        set { self.set(newValue, forKey: #function) }
+    }
+
     @objc var useLocalVPN: Bool {
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
@@ -589,6 +630,10 @@ public extension UserDefaults
             #keyPath(UserDefaults.isRotateLogsOnStartupEnabled): true,
             #keyPath(UserDefaults.recreateDatabaseOnNextStart): false,
             #keyPath(UserDefaults.isCellularRefreshEnabled): false,
+            #keyPath(UserDefaults.isCellularRefreshSilent): false,
+            #keyPath(UserDefaults.isRenewalNotificationEnabled): true,
+            #keyPath(UserDefaults._renewalNotificationMode): RenewalNotificationMode.all.rawValue,
+            #keyPath(UserDefaults.cellularRefreshDataTurnedOff): false,
             #keyPath(UserDefaults.turnOffDataShortcutName): "TurnOffData",
             #keyPath(UserDefaults.turnOnDataShortcutName): "TurnOnData",
             #keyPath(UserDefaults.isPairingReset): true,

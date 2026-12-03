@@ -7,6 +7,8 @@
 "%@ %@ update. Released on %@." = "%@ %@ 更新，发布于 %@。";
 "%@ (%@ line %d)" = "%@（%@ 第 %d 行）";
 "%@ (%@)" = "%@（%@）";
+"%@, %@ Updates Available" = "%@，有 %@ 个更新可用";
+"%@, 1 Update Available" = "%@，有 1 个更新可用";
 "%@ App IDs" = "%@ 个 App ID";
 "%@ App IDs Remaining" = "剩余 %@ 个 App ID";
 "%@ DAYS" = "%@ 天";
@@ -43,7 +45,9 @@
 "%@ returned unexpected output." = "%@ 返回了异常结果。";
 "%@ timed out." = "%@ 请求超时。";
 "%@ unexpectedly quit." = "%@ 意外退出。";
+"%@ → %@" = "%@ → %@";
 "%@: %@" = "%@：%@";
+"%@ · %@" = "%@ · %@";
 "%@ms" = "%@ms";
 "%d File(s)" = "%d 个文件";
 "%d Folder(s)" = "%d 个文件夹";
@@ -298,6 +302,7 @@
 "Base wait time after turning off data (seconds, ≥ 0)" = "关闭蜂窝数据后的等待时间（秒，≥ 0）";
 "Base wait time after turning on data (seconds, ≥ 0)" = "开启蜂窝数据后的等待时间（秒，≥ 0）";
 "Become a patron!" = "成为赞助者！";
+"Begin Cellular Renewal" = "开始蜂窝续签";
 "Beta Updates Track" = "Beta 更新通道";
 "Binary Summary" = "二进制文件摘要";
 "Bind Host / IP" = "绑定主机 / IP";
@@ -319,7 +324,9 @@
 "Bundle Metadata" = "应用包元数据";
 "Button" = "按钮";
 "CAPABILITIES & SHARING" = "功能与共享";
+"Cellular Enabled" = "开启蜂窝";
 "CELLULAR REFRESH" = "蜂窝网络刷新";
+"Cellular Renewal Step" = "蜂窝续签步骤";
 "COLOR SELECTION & WHEEL" = "颜色选择与色轮";
 "CONFIGURED ENDPOINT" = "已配置的端点";
 "CONNECTION CONFIG" = "连接配置";
@@ -373,7 +380,9 @@
 "Changing Anisette config will invalidate your current provisioned Anisette data and you will be signed out.\n\nThis action will require a restart, do you want to proceed?" = "更改 Anisette 配置会使当前设备验证数据失效，并导致账户退出登录。\n\n此操作需要重启，是否继续？";
 "Changing the EMProxy setting requires restarting SideStore. If canceled, changes will not be saved." = "更改 EMProxy 设置需要重启 SideStore；取消后不会保存更改。";
 "Changing the Minimuxer backend requires restarting SideStore. If canceled, changes will not be saved." = "更改 Minimuxer 后端需要重启 SideStore；取消后不会保存更改。";
+"Check Renewal Network" = "检查续签网络";
 "Check Version Info (/ver/)" = "查看版本信息（/ver/）";
+"Check whether cellular renewal is needed: returns true when cellular renewal is enabled and there is currently no Wi-Fi." = "检查当前是否需要走蜂窝续签：蜂窝续签已启用且当前没有 Wi-Fi 时返回真。";
 "Checking Connection…" = "正在检查连接…";
 "Checksum (SHA-256) Check" = "校验和（SHA-256）验证";
 "Choose Another File" = "选择其他文件";
@@ -388,6 +397,7 @@
 "Choose from Files" = "从“文件”中选择";
 "Choose from Photos" = "从“照片”中选择";
 "Choose from registered team App IDs or specify a custom App ID / identifier." = "从团队已注册的 App ID 中选择，或指定自定义 App ID／标识符。";
+"Choose which app to display." = "选择要显示的应用。";
 "Classic" = "经典模式";
 "Classic games in your pocket" = "口袋里的经典游戏";
 "Clean Staged App" = "清理暂存的应用";
@@ -437,7 +447,10 @@
 "Connection error code: %@" = "连接错误代码：%@";
 "Console Log" = "控制台日志";
 "Constrained Application Protocol (CoAP)" = "受限应用协议（CoAP）";
+"Continuation" = "接续标识";
 "Continue" = "继续";
+"Continue Cellular Renewal" = "下一步蜂窝续签";
+"Continue cellular renewal ${continuation}" = "下一步蜂窝续签 ${continuation}";
 "Continue Without Revoking" = "继续且不撤销";
 "Control if SideStore automatically rotates/retries servers upon failure." = "控制 SideStore 在服务器失败时是否自动轮换及重试。";
 "Copied" = "已复制";
@@ -849,7 +862,11 @@
 "Fill Current Device Name" = "填入当前设备名称";
 "Filter & Sort" = "筛选与排序";
 "Filter keys..." = "筛选键……";
+"Finish a cellular renewal workflow and clean up the session. Shortcuts should unconditionally turn cellular data back on before calling it, whether it succeeded or failed." = "结束一次蜂窝续签工作流并清理会话。无论成功失败，快捷指令都应先无条件打开蜂窝数据再调用它。";
+"Finish Cellular Renewal" = "结束蜂窝续签";
+"Finish cellular renewal ${continuation}" = "结束蜂窝续签 ${continuation}";
 "Finish Refresh" = "完成刷新";
+"Finished" = "已结束";
 "First Letter" = "首字母";
 "Folders (%d)" = "文件夹（%d）";
 "Folders First" = "文件夹优先";
@@ -969,6 +986,7 @@
 "Imported Log\n(%@)" = "导入的日志\n（%@）";
 "Imported Log (%@)" = "导入的日志（%@）";
 "Imported successfully" = "导入成功";
+"In-App Manual Refresh" = "应用内手动刷新";
 "In-App Purchase" = "应用内购买";
 "Inactive" = "未激活";
 "Include Account Password" = "包含账户密码";
@@ -980,11 +998,14 @@
 "Info.plist" = "Info.plist";
 "Initiating pairing handshake on %@:%@..." = "正在向 %@:%@ 发起配对握手……";
 "Install" = "安装";
+"Install ${ipaFile}" = "安装 ${ipaFile}";
 "Install %@" = "安装 %@";
 "Install %@ Failed" = "安装 %@ 失败";
+"Install an IPA file with SideStore." = "使用 SideStore 安装一个 IPA 文件。";
 "Install App" = "安装应用";
 "Install and refresh apps using an on-device local loopback VPN tunnel." = "通过设备上的本机回环 VPN 隧道安装和刷新应用。";
 "Install from URL" = "从 URL 安装";
+"Install IPA" = "安装 IPA";
 "Installed" = "已安装";
 "Installed Apps" = "已安装的应用";
 "Installed Date" = "安装日期";
@@ -1038,6 +1059,7 @@
 "LOCAL NETWORK INTERFACES" = "本地网络接口";
 "LOGGING & DIAGNOSTICS" = "日志与诊断";
 "Label" = "标签";
+"Last Refresh" = "上次刷新";
 "Last Updated" = "上次更新";
 "Last Updated: %@" = "上次更新：%@";
 "Latest Server Response" = "最近一次服务器响应";
@@ -1191,6 +1213,7 @@
 "No servers available." = "没有可用的服务器。";
 "No special features enabled for this App ID." = "此 App ID 未启用特殊功能。";
 "No unexpired provisioning profiles matching '%@' with an imported signing certificate (.p12) were found locally.\n\nPlease go to Settings -> Profiles Management to import and configure a profile with its matching certificate." = "本地没有找到与“%@”匹配、尚未过期且已导入对应签名证书（.p12）的配置描述文件。\n\n请前往“设置 → 描述文件管理”导入并配置描述文件及其匹配的证书。";
+"No updates available" = "暂无更新";
 "No valid migration path exists to downgrade this database. Please update SideStore or reset your database." = "没有可用于降级此数据库的有效迁移路径。请更新 SideStore 或重置数据库。";
 "No valid signing certificates with private keys were found locally. Please import or create a certificate in Settings -> Certificates first." = "本地没有附带私钥的有效签名证书。请先在“设置 → 证书”中导入或创建证书。";
 "No values (empty array)" = "没有值（空数组）";
@@ -1206,6 +1229,7 @@
 "Not Configured" = "未配置";
 "Not Found" = "未找到";
 "Not Mounted (JIT unavailable)" = "未挂载（无法使用 JIT）";
+"Not refreshed yet" = "尚未刷新";
 "Note: " = "备注：";
 "Nothing to rotate." = "没有日志需要轮换。";
 "Notice" = "提示";
@@ -1271,6 +1295,7 @@
 "Pairing file detected and loaded." = "已检测到并加载配对文件。";
 "Parse Error" = "解析错误";
 "Parsing Mach-O…" = "正在解析 Mach-O……";
+"Pass the continuation identifier back to get the next step note: whether cellular data should be on or off, and whether it has finished. Calling it means you have set cellular data as instructed by the previous note." = "把接续标识传回，取下一张步骤纸条：蜂窝该开还是该关、是否已结束。调用它表示你已按上一张纸条设定完蜂窝数据。";
 "Password" = "密码";
 "Paste" = "粘贴";
 "Paste %d Items" = "粘贴 %d 项";
@@ -1399,8 +1424,11 @@
 "Refresh All" = "全部刷新";
 "Refresh All Apps" = "刷新所有应用";
 "Refresh App" = "刷新应用";
+"Refresh Apps via Widget" = "通过小组件刷新应用";
 "Refresh Attempts" = "刷新记录";
 "Refresh Device Cache (/re/)" = "刷新设备缓存（/re/）";
+"Refresh your sideloaded apps to keep them from expiring." = "刷新你侧载的应用，防止它们过期。";
+"Refreshed %lld apps." = "已刷新 %lld 个应用。";
 "Refreshed Apps" = "已刷新的应用";
 "Refreshed Date" = "刷新日期";
 "Refreshing" = "正在刷新";
@@ -1576,6 +1604,7 @@
 "Segments (%d)" = "分段（%d）";
 "Select" = "选择";
 "Select All" = "全选";
+"Select App" = "选择应用";
 "Select Device To Pair" = "选择要配对的设备";
 "Select File" = "选择文件";
 "Select Pairing File" = "选择配对文件";
@@ -1625,6 +1654,8 @@
 "Share" = "分享";
 "Share Info.plist" = "共享 Info.plist";
 "Share Profile" = "共享描述文件";
+"Shortcuts Cellular Refresh" = "快捷指令蜂窝数据刷新";
+"Shortcuts Wi-Fi Refresh" = "快捷指令 WiFi 环境刷新";
 "Show Failed" = "显示失败";
 "Show Hidden" = "显示隐藏项";
 "Show WireGuard Settings" = "显示 WireGuard 设置";
@@ -1723,6 +1754,7 @@
 "Stable Version" = "稳定版";
 "Stage App" = "暂存应用";
 "Stage Backup App" = "暂存备份用应用";
+"Start a cellular renewal workflow and return the first step note." = "开始一次蜂窝续签工作流，返回第一张步骤纸条。";
 "Start Background Service" = "启动后台服务";
 "Start Backup?" = "开始备份？";
 "Start EMProxy" = "启动 EMProxy";
@@ -1937,10 +1969,12 @@
 "Update" = "更新";
 "Update %@" = "更新 %@";
 "Update %@ Failed" = "更新 %@ 失败";
+"Update All" = "全部更新";
 "Update App Certificate" = "更新应用证书";
 "Updated App Group '%@'" = "已更新 App 群组“%@”";
 "Updated App Groups for '%@'" = "已更新“%@”的 App 群组";
 "Updated profile '%@'" = "已更新描述文件“%@”";
+"Updates" = "更新";
 "Updating sources…" = "正在更新软件源……";
 "Upload Custom App Icon" = "上传自定义应用图标";
 "Upload via Web" = "通过网页上传";

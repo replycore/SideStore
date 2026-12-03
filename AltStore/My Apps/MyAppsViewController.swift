@@ -126,6 +126,7 @@ class MyAppsViewController: UICollectionViewController
         self.prototypeUpdateCell.contentView.translatesAutoresizingMaskIntoConstraints = false
         
         self.collectionView.register(UpdateCollectionViewCell.nib, forCellWithReuseIdentifier: "UpdateCell")
+        self.collectionView.register(LastRefreshCollectionViewCell.self, forCellWithReuseIdentifier: "LastRefreshCell")
         self.collectionView.register(UpdatesCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "UpdatesHeader")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "ActiveAppsHeader")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "InactiveAppsHeader")
@@ -163,10 +164,20 @@ class MyAppsViewController: UICollectionViewController
             minimuxerStatusCheckTask = Task {
                 let status = await isMinimuxerReady()
                 updateStatusDot(isReady: status.isSuccess)
-                // Listen to subsequent updates reactively
-                for await result in minimuxerStatusPublisher.values {
+                // Listen to subsequent updates reactively. The
+                // publisher emission is only a "something changed"
+                // trigger: its verdict is Wi-Fi-gated, so on
+                // cellular it reports failure even when the
+                // loopback is fine. Never trust it — always
+                // re-check with isMinimuxerReady(), which only
+                // tests the loopback, so the dot reflects
+                // loopback reachability, not Wi-Fi. A real
+                // failure (no utun, no pairing, device
+                // unreachable) still shows red.
+                for await _ in minimuxerStatusPublisher.values {
                     guard !Task.isCancelled else { break }
-                    updateStatusDot(isReady: result.isSuccess)
+                    let status = await isMinimuxerReady()
+                    updateStatusDot(isReady: status.isSuccess)
                 }
             }
         }
@@ -197,6 +208,15 @@ class MyAppsViewController: UICollectionViewController
         self.fetchAppIDs()
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
+
+        // Re-evaluate the environment dot when this page comes
+        // back on top (it is taken down in viewWillDisappear so
+        // it never leaks onto a pushed page's large title).
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            let status = await isMinimuxerReady()
+            self.updateStatusDot(isReady: status.isSuccess)
+        }
     }
     
     override func viewDidLayoutSubviews()
@@ -238,6 +258,12 @@ class MyAppsViewController: UICollectionViewController
     override func viewWillDisappear(_ animated: Bool)
     {
         super.viewWillDisappear(animated)
+
+        // Take the environment dot down with this page so it never
+        // lingers on a pushed page's large title (e.g. Refresh
+        // History). It is re-evaluated in viewIsAppearing when
+        // this page comes back on top.
+        self.statusDotView?.removeFromSuperview()
     }
     
     private func findView(in view: UIView, where predicate: (UIView) -> Bool) -> UIView? {
@@ -258,6 +284,17 @@ class MyAppsViewController: UICollectionViewController
             guard let self = self else { return }
             
             guard let navigationBar = self.navigationController?.navigationBar else { return }
+            
+            // The dot belongs to the Apps tab only. It is attached
+            // to the shared navigation bar's large-title view, so
+            // without this guard it leaks onto pushed pages (e.g.
+            // Refresh History) and hugs the wrong title. When this
+            // page is not on top, take the dot down instead of
+            // managing it.
+            guard self.navigationController?.topViewController == self else {
+                self.statusDotView?.removeFromSuperview()
+                return
+            }
             
             guard let largeTitleView = self.findView(in: navigationBar, where: { NSStringFromClass(type(of: $0)).contains("LargeTitle") }) else {
                 return
@@ -376,31 +413,29 @@ private extension MyAppsViewController
     {
         let dynamicDataSource = DynamicCollectionViewDataSource<InstalledApp>()
         dynamicDataSource.numberOfSectionsHandler = { 1 }
-        // Ann's fork: the "No Updates Available" banner is gone for
-        // good — with no updates this section is simply empty and
-        // takes no space (its insets below are zeroed to match).
-        dynamicDataSource.numberOfItemsHandler = { _ in 0 }
-        dynamicDataSource.cellIdentifierHandler = { _ in "NoUpdatesCell" }
-        dynamicDataSource.dynamicCellConfigurationHandler = { (cell, indexPath) in
-            let cell = cell as! NoUpdatesCollectionViewCell
+        // replycore fork: this first section is the "Last refresh"
+        // header — one card showing the most recent RefreshAttempt
+        // (method + time) from the same store the Settings
+        // refresh-history page reads. The old "No Updates Available"
+        // banner is gone for good. The card reads the store fresh
+        // on every configuration, so it is always up to date.
+        dynamicDataSource.numberOfItemsHandler = { _ in 1 }
+        dynamicDataSource.cellIdentifierHandler = { _ in "LastRefreshCell" }
+        dynamicDataSource.dynamicCellConfigurationHandler = { [weak self] (cell, indexPath) in
+            guard let self = self else { return }
+            let cell = cell as! LastRefreshCollectionViewCell
             cell.layoutMargins.left = self.view.layoutMargins.left
             cell.layoutMargins.right = self.view.layoutMargins.right
             
-            cell.blurView.layer.cornerRadius = 20
-            cell.blurView.layer.masksToBounds = true
-            cell.blurView.backgroundColor = .altPrimary
-            
-            cell.button.addTarget(self, action: #selector(MyAppsViewController.showHiddenUpdatesAlert(_:)), for: .primaryActionTriggered)
-            
-            if !self.unsupportedUpdates.isEmpty
+            if let attempt = RefreshAttempt.fetchLatest(in: DatabaseManager.shared.viewContext)
             {
-                cell.textLabel.text = NSLocalizedString("Unsupported Updates Available", comment: "")
-                cell.button.isHidden = false
+                let methodName = attempt.refreshMethod?.localizedName ?? NSLocalizedString("Unknown", comment: "")
+                let detail = String(format: NSLocalizedString("%@ · %@", comment: ""), methodName, attempt.localizedDateTimeString)
+                cell.configure(title: NSLocalizedString("Last Refresh", comment: ""), detail: detail, isSuccess: attempt.isSuccess)
             }
             else
             {
-                cell.textLabel.text = NSLocalizedString("No Updates Available", comment: "")
-                cell.button.isHidden = true
+                cell.configure(title: NSLocalizedString("Last Refresh", comment: ""), detail: NSLocalizedString("Not refreshed yet", comment: ""), isSuccess: nil)
             }
         }
         
@@ -705,16 +740,22 @@ private extension MyAppsViewController
     {
         self.updateUnsupportedUpdates()
         
+        // The update count badge lives on the Sources tab now
+        // (AppStore-style); the Apps tab keeps only its Last
+        // Refresh header and no longer badges the count. The
+        // home-screen icon badge still shows the count.
         if self.updatesDataSource.itemCount > 0
         {
-            self.navigationController?.tabBarItem.badgeValue = String(describing: self.updatesDataSource.itemCount)
             UIApplication.shared.applicationIconBadgeNumber = Int(self.updatesDataSource.itemCount)
         }
         else
         {
-            self.navigationController?.tabBarItem.badgeValue = nil
             UIApplication.shared.applicationIconBadgeNumber = 0
         }
+        
+        // Keep the Sources tab badge in sync whenever the update
+        // state changes (a check finished, an app was updated).
+        (self.tabBarController as? TabBarController)?.updateSourcesUpdatesBadge()
         
         // Reloading collection view when not visible can mess with cell margins.
         guard self.isViewLoaded && self.view.window != nil else { return }
@@ -764,7 +805,7 @@ private extension MyAppsViewController
     
     func refresh(_ installedApps: [InstalledApp], completionHandler: @escaping ([String : Result<InstalledApp, Error>]) -> Void)
     {
-        let group = AppManager.shared.refresh(installedApps, presentingViewController: self, group: self.isRefreshingAllApps ? self.refreshGroup : nil)
+        let group = AppManager.shared.refresh(installedApps, presentingViewController: self, group: self.isRefreshingAllApps ? self.refreshGroup : nil, method: .inAppManual)
         group.completionHandler = { (results) in
             DispatchQueue.main.async {
                 let failures = results.compactMapValues { (result) -> Error? in
@@ -804,6 +845,13 @@ private extension MyAppsViewController
                 }
             }
             
+            // The refresh just recorded a RefreshAttempt; update the
+            // header card right away so the new method + time is the
+            // success feedback (no toast is shown on success).
+            DispatchQueue.main.async {
+                self.reloadLastRefreshHeader()
+            }
+            
             self.refreshGroup = nil
             completionHandler(results)
         }
@@ -814,6 +862,29 @@ private extension MyAppsViewController
         {
             self.reconfigureVisibleCells()
         }
+    }
+    
+    // Reconfigure the visible "Last refresh" header card in place
+    // (no section reload, so it cannot clash with the fetched-results
+    // batch updates the refresh itself triggers). If the card is not
+    // on screen it is configured fresh when scrolled back into view.
+    private func reloadLastRefreshHeader()
+    {
+        guard self.isViewLoaded && self.view.window != nil else { return }
+        
+        let indexPath = IndexPath(item: 0, section: Section.noUpdates.rawValue)
+        guard let cell = self.collectionView.cellForItem(at: indexPath) as? LastRefreshCollectionViewCell else { return }
+        
+        self.noUpdatesDataSource.dynamicCellConfigurationHandler(cell, indexPath)
+    }
+    
+    // The header is a summary view of the refresh-history store;
+    // tapping it pushes the full history page Settings shows.
+    @objc private func showRefreshAttempts()
+    {
+        let storyboard = UIStoryboard(name: "Settings", bundle: nil)
+        guard let viewController = storyboard.instantiateViewController(withIdentifier: "refreshAttemptsViewController") as? RefreshAttemptsViewController else { return }
+        self.navigationController?.pushViewController(viewController, animated: true)
     }
 }
 
@@ -2152,6 +2223,10 @@ extension MyAppsViewController
         let section = Section.allCases[indexPath.section]
         switch section
         {
+        case .noUpdates:
+            collectionView.deselectItem(at: indexPath, animated: true)
+            self.showRefreshAttempts()
+            
         case .updates:
             guard let cell = collectionView.cellForItem(at: indexPath) else { break }
             self.performSegue(withIdentifier: "showUpdate", sender: cell)
@@ -2515,7 +2590,8 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         switch section
         {
         case .noUpdates:
-            let size = CGSize(width: collectionView.bounds.width, height: 44)
+            // "Last refresh" header card: title + method/time lines.
+            let size = CGSize(width: collectionView.bounds.width, height: 72)
             return size
             
         case .updates:
@@ -2878,6 +2954,11 @@ extension MyAppsViewController: NSFetchedResultsControllerDelegate
                     // refreshing _before_ controllerDidChangeContent().
                     self.updateUnsupportedUpdates()
                 }
+                
+                // The update count changed (an app was updated or
+                // a new one appeared): refresh the Sources tab
+                // badge (and the home-screen icon badge) with it.
+                self.update()
             
             default: break
             }

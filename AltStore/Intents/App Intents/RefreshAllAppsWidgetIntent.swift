@@ -11,7 +11,7 @@ import AppIntents
 @available(iOS 17, tvOS 17, *)
 struct RefreshAllAppsWidgetIntent: AppIntent, ProgressReportingIntent
 {
-    static var title: LocalizedStringResource { "Refresh Apps via Widget" }
+    static var title: LocalizedStringResource { LocalizedStringResource("Refresh Apps via Widget", table: "AppIntents") }
     static var isDiscoverable: Bool { false } // Don't show in Shortcuts or Spotlight.
     
     #if !WIDGET_EXTENSION

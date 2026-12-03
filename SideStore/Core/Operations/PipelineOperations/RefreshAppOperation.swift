@@ -25,8 +25,15 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
             throw OperationError.invalidParameters("RefreshAppOperation.execute: self.context.provisioningProfiles is nil")
         }
         
-        guard let appBundle = self.context.targetAppBundle else {
-            throw OperationError.invalidParameters("RefreshAppOperation: context.targetAppBundle is nil")
+        // Refresh only installs profile data and updates the DB
+        // record — it never touches the .app binary, so it must not
+        // require the .app to be staged at fileURL. The DB record's
+        // name is enough for the error message below.
+        let appName: String
+        if let installedApp = self.context.installedApp, !installedApp.name.isEmpty {
+            appName = installedApp.name
+        } else {
+            appName = self.context.targetBundleIdentifier
         }
         self.setProgress(10)
         
@@ -60,19 +67,19 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         let dbContext = self.context.dbBackgroundContext
         
         let installedApp = try await dbContext.perform {
-            try self.updateInstalledApp(for: appBundle, profiles: profiles, in: dbContext)
+            try self.updateInstalledApp(appName: appName, profiles: profiles, in: dbContext)
         }
         
         self.setProgress(100)
         return installedApp
     }
     
-    private func updateInstalledApp(for appBundle: ALTApplication, profiles: [String: ALTProvisioningProfile], in dbContext: NSManagedObjectContext) throws -> InstalledApp {
+    private func updateInstalledApp(appName: String, profiles: [String: ALTProvisioningProfile], in dbContext: NSManagedObjectContext) throws -> InstalledApp {
         self.setProgress(self.progress.completedUnitCount + 1)
         
         guard let mainApp = self.context.installedApp,
               let installedApp = dbContext.object(with: mainApp.objectID) as? InstalledApp else {
-            throw OperationError.invalidParameters("Could not find installed database record for '\(appBundle.name)'")
+            throw OperationError.invalidParameters("Could not find installed database record for '\(appName)'")
         }
         installedApp.update(provisioningProfile: profiles.values.first!)
         

@@ -17,6 +17,11 @@ final class RefreshGroup: NSObject
     let progress = Progress.discreteProgress(totalUnitCount: 100)
     var error: Error?
     var isCellularRefreshGroup: Bool = false
+    // How this refresh was triggered, set by AppManager.refresh.
+    // The pipeline records one RefreshAttempt with this method when
+    // it finishes; nil means "do not record" (install/update and
+    // other single operations reuse this group type).
+    var refreshMethod: RefreshMethod?
     let operationStartTime: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
     
     var completionHandler: (([String: Result<InstalledApp, Error>]) -> Void)?

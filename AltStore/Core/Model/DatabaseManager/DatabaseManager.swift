@@ -212,7 +212,15 @@ public class DatabaseManager: @unchecked Sendable
                 throw ALTError(.invalidApp)
             }
             #endif
-            
+
+            // 两端共用的形态判定：当前跑的是哪个形态，由内置源地址
+            // 告诉（合体应用里 LiveContainer 的钩子把它改写成合体源），
+            // 各形态自己的源就是下面列出的这些。另一形态的源是“外来”的——
+            // 它们描述的是错误的构建形态。
+            let isCombinedForm = Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+            let combinedFeedURL = URL(string: "https://github.com/replycore/LiveContainer/releases/download/1.0/apps_ss_lc.json")!
+            let liveContainerFeedURL = URL(string: "https://github.com/replycore/LiveContainer/releases/download/nightly/apps_nightly.json")!
+
             // Ann's fork (2026-12-01): the bundled
             // SideStore's built-in source is now HER
             // combined-build feed — LiveContainer's hook
@@ -221,17 +229,17 @@ public class DatabaseManager: @unchecked Sendable
             // repo — so the source is seeded and kept
             // (further below), and its update button
             // installs her builds. What still has to go is
-            // the residue the OLD upstream feed merged in
-            // while the hook pointed at upstream's repo:
-            // the host app's upstream versions (they fake
-            // an "update" to upstream's build) and its
-            // upstream screenshot, all stamped with the
-            // upstream feed's identifier. Versions and
+            // the residue the OLD vaeann feed merged in
+            // while the hook pointed at vaeann's repo:
+            // the host app's vaeann versions (they fake
+            // an "update" to vaeann's build) and its
+            // vaeann screenshot, all stamped with the
+            // vaeann feed's identifier. Versions and
             // screenshots from her own feed carry her
             // identifier and stay, as do sources she added
             // herself. (Temporary cleanup: it comes out
             // once her database is confirmed clean.)
-            let upstreamFeedIdentifier = try? Source.sourceID(from: URL(string: "https://github.com/LiveContainer/LiveContainer/releases/download/1.0/apps_ss_lc.json")!)
+            let upstreamFeedIdentifier = try? Source.sourceID(from: URL(string: "https://github.com/vaeann/LiveContainer/releases/download/1.0/apps_ss_lc.json")!)
             if let upstreamFeedIdentifier, upstreamFeedIdentifier != Source.altStoreIdentifier
             {
                 if let staleSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), upstreamFeedIdentifier), in: context)
@@ -282,6 +290,47 @@ public class DatabaseManager: @unchecked Sendable
                 }
             }
 
+            // 合体形态下，独立形态的种子源不属于这里：之前以
+            // 独立形态跑过（或共享过一个数据库时代）的合体副本，
+            // 源列表里可能带着独立形态种下的源——独立的
+            // LiveContainer 源（apps_nightly.json），以及还没迁
+            // 走的旧上游种子源。按同一条规则，每次启动都清掉它们：
+            // 独立形态一跑又会重种，所以一次性的清理不够。只按标
+            // 识（归一化后的 URL）匹配；其它源不论种子还是手动添
+            // 加的，一律不动。合体源（内置源）与独立 SideStore 源
+            // 绝不清理。从被清掉的源装的应用保留记录（脱钩），末
+            // 尾的归位会把它们指回合体源的条目。跑在种源和归位之
+            // 前，绝不会跟它们打架。
+            if isCombinedForm
+            {
+                let standaloneFeedURLs = [
+                    liveContainerFeedURL,
+                    URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!,
+                    URL(string: "https://github.com/vaeann/SideStore/releases/download/nightly/apps_sidestore.json")!,
+                ]
+                for feedURL in standaloneFeedURLs
+                {
+                    guard let feedIdentifier = try? Source.sourceID(from: feedURL),
+                          feedIdentifier != Source.altStoreIdentifier,
+                          let standaloneSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), feedIdentifier), in: context)
+                    else { continue }
+
+                    debugLog("[DatabaseManager] source cleanup: removing standalone-feed source '\(standaloneSource.name)' (\(feedIdentifier)) from a combined copy.")
+                    for app in standaloneSource.apps
+                    {
+                        if app.installedApp == nil
+                        {
+                            context.delete(app)
+                        }
+                        else
+                        {
+                            app.source = nil
+                        }
+                    }
+                    context.delete(standaloneSource)
+                }
+            }
+
             // Seed the built-in source(s) (Ann 2026-12-01).
             // The address tells the two forms apart, and
             // each form only ever sees its own sources:
@@ -295,7 +344,7 @@ public class DatabaseManager: @unchecked Sendable
             // standalone LiveContainer she installs and
             // refreshes with this SideStore.
             var builtInSource: Source?
-            if Source.altStoreSourceURL.lastPathComponent == "apps_ss_lc.json"
+            if isCombinedForm
             {
                 if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
                 {
@@ -311,6 +360,27 @@ public class DatabaseManager: @unchecked Sendable
             }
             else
             {
+                // replycore fork: migrate sources still pointing
+                // at vaeann's feeds to this repo's feeds, so an
+                // existing install does not keep offering vaeann's
+                // builds. The identifier is derived from the URL,
+                // so an old record would otherwise stay orphaned
+                // beside the newly seeded one.
+                let migratedFeeds: [(old: URL, new: URL)] = [
+                    (URL(string: "https://github.com/vaeann/SideStore/releases/download/nightly/apps_sidestore.json")!, Source.altStoreSourceURL),
+                    (URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!, liveContainerFeedURL),
+                ]
+                for (oldURL, newURL) in migratedFeeds
+                {
+                    if let oldID = try? Source.sourceID(from: oldURL),
+                       let newID = try? Source.sourceID(from: newURL),
+                       oldID != newID,
+                       let staleSource = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), oldID), in: context)
+                    {
+                        try? staleSource.setSourceURL(newURL)
+                    }
+                }
+
                 if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
                 {
                     builtInSource = source
@@ -323,7 +393,6 @@ public class DatabaseManager: @unchecked Sendable
                 // Make sure to always update source URL to be current.
                 try! builtInSource?.setSourceURL(Source.altStoreSourceURL)
 
-                let liveContainerFeedURL = URL(string: "https://github.com/vaeann/LiveContainer/releases/download/nightly/apps_nightly.json")!
                 if let liveContainerSourceID = try? Source.sourceID(from: liveContainerFeedURL),
                    Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), liveContainerSourceID), in: context) == nil
                 {
@@ -539,7 +608,53 @@ public class DatabaseManager: @unchecked Sendable
             {
                 debugLog("[DatabaseManager] vaeann cleanup: corrected stored hasUpdate on \(correctedFlags) record(s).")
             }
-            
+
+            // 归位：两个形态共用一个数据库，但一条 InstalledApp
+            // 的 storeApp 只能指向一个源的条目——合体源和独立的
+            // LiveContainer 源里是同一个 bundle ID
+            //（com.kdt.livecontainer），文案和安装包却不同。在另
+            // 一个形态下挂上去的记录，就会在详情页显示错形态的
+            // 文案、从错形态的安装包取更新（真机上见过：独立的
+            // LiveContainer 记录挂着合体条目，哪怕合体源本身已经
+            // 从源列表里清掉了）。把这类记录指回本形态自己源里
+            // 同 bundle ID 的条目。每次启动都跑——两个形态会交替
+            // 用，修一次只会把问题推到另一边——但只碰跨形态残留：
+            // 没有条目、条目已脱钩（上面清理留下的）、或条目来自
+            // 另一形态自己的源。挂在第三方源上的记录、已经挂在本
+            // 形态条目上的记录，原样不动；本形态自己的源里没有对
+            // 应条目的残留，保留原样并留日志，绝不强行挂接。跑在
+            // 上面清理和种源之后，所以只能指向活下来的源。
+            let ownFeedURLs = isCombinedForm ? [Source.altStoreSourceURL] : [Source.altStoreSourceURL, liveContainerFeedURL]
+            let foreignFeedURLs = isCombinedForm ? [AppConstants.Sources.replycoreSideStoreFeedURL, liveContainerFeedURL] : [combinedFeedURL]
+            let ownSourceIDs = Set(ownFeedURLs.compactMap { try? Source.sourceID(from: $0) })
+            let foreignSourceIDs = Set(foreignFeedURLs.compactMap { try? Source.sourceID(from: $0) })
+
+            var ownAppsByBundleID: [String: StoreApp] = [:]
+            for source in Source.all(in: context) where ownSourceIDs.contains(source.identifier)
+            {
+                for app in source.apps where ownAppsByBundleID[app.bundleIdentifier] == nil
+                {
+                    ownAppsByBundleID[app.bundleIdentifier] = app
+                }
+            }
+
+            for record in InstalledApp.all(in: context)
+            {
+                let currentSourceID = record.storeApp?.source?.identifier
+                let isCrossFormResidue = record.storeApp == nil || record.storeApp?.source == nil || (currentSourceID != nil && foreignSourceIDs.contains(currentSourceID!))
+                guard isCrossFormResidue else { continue }
+
+                guard let target = ownAppsByBundleID[record.bundleIdentifier] else
+                {
+                    debugLog("[DatabaseManager] source alignment: '\(record.bundleIdentifier)' is attached to cross-form residue, but this form's own sources carry no entry for it — leaving as-is.")
+                    continue
+                }
+                guard record.storeApp !== target else { continue }
+
+                debugLog("[DatabaseManager] source alignment: '\(record.bundleIdentifier)' was attached to \(record.storeApp.map { "'\($0.name)' (source: \($0.source?.identifier ?? "detached"))" } ?? "no entry"); re-attaching to this form's entry '\(target.name)' (source: \(target.source?.identifier ?? "unknown")).")
+                record.storeApp = target
+            }
+
             try context.save()
         }
         

@@ -196,7 +196,9 @@ final class PipelineRunner: Sendable
         
         
         let operationsCount = operations.count
-        let isCellularRefreshGroup = (operationsCount >= 2 && CellularRefreshManager.shared.isCellularMode)
+        // A multi-app refresh over cellular queues profiles as
+        // pending batches and injects them in one batch at the end.
+        let isCellularRefreshGroup = operationsCount >= 2 && CellularRefreshManager.shared.isCellularMode
         group.isCellularRefreshGroup = isCellularRefreshGroup
         debugLog("[PipelineRunner] Configured pipeline for \(operationsCount) operation(s): isCellularRefreshGroup = \(isCellularRefreshGroup) (isCellularMode = \(CellularRefreshManager.shared.isCellularMode))")
 
@@ -226,6 +228,16 @@ final class PipelineRunner: Sendable
             try await injectOp.execute()
         }
 
+        // Record the refresh (method + outcome) before reporting
+        // it, so the history and the Apps-tab header update together
+        // with the completion. Only refresh runs carry a method;
+        // install/update and other single operations leave it nil
+        // and are not recorded here. The failure path records in
+        // AppManager.refresh instead (perform throws there).
+        if let method = group.refreshMethod {
+            RefreshAttempt.record(method: method, result: .success(group.results))
+        }
+        
         await MainActor.run {
             group.completionHandler?(group.results)
         }
