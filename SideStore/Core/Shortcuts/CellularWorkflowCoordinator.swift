@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import UserNotifications
 
 /// 落盘的会话状态。字段刻意保持简单类型，方便跨进程/跨版本读写。
 struct CellularWorkflowSessionState: Codable
@@ -54,6 +55,13 @@ enum CellularWorkflowToggleOutcome
     case cancelled
     /// 没有活动会话，调用方走原有逻辑。
     case noSession
+}
+
+/// 工作流会话正常收尾时要发的本地通知内容（标题+正文，均已拼好）。
+private struct CellularWorkflowCompletionNotice
+{
+    var title: String
+    var body: String
 }
 
 @available(iOS 17.0, tvOS 17.0, *)
@@ -465,7 +473,9 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 guard !installedApps.isEmpty else
                 {
                     debugLog("[CellularWorkflow] Pipeline not started for session \(continuation): no usable apps after filtering")
-                    self?.markFinished(continuation: continuation, summary: "没有可刷新的应用")
+                    self?.markFinished(continuation: continuation,
+                                       summary: "没有可刷新的应用",
+                                       notice: CellularWorkflowCompletionNotice(title: "蜂窝续签完成", body: "没有可刷新的应用"))
                     return
                 }
 
@@ -478,7 +488,9 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             catch
             {
                 debugLog("[CellularWorkflow] Pipeline failed to start for session \(continuation): \(error.localizedDescription)")
-                self?.markFinished(continuation: continuation, summary: "续签启动失败：\(error.localizedDescription)")
+                self?.markFinished(continuation: continuation,
+                                   summary: "续签启动失败：\(error.localizedDescription)",
+                                   notice: CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: "续签启动失败：\(Self.truncatedReason(error.localizedDescription))"))
             }
         }
     }
@@ -491,31 +503,81 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
 
             var succeeded = 0
             var failed = 0
-            for (_, appResult) in results
+            var firstFailureReason: String?
+            var earliestExpiration: Date?
+            // 按 bundle ID 排序遍历，让「第一个失败原因」每次取到的是同一条。
+            for (_, appResult) in results.sorted(by: { $0.key < $1.key })
             {
                 switch appResult
                 {
-                case .success: succeeded += 1
-                case .failure: failed += 1
+                case .success(let app):
+                    succeeded += 1
+                    // 新到期日取成功应用里最早的那个——最先到期的
+                    // 才是用户真正要盯的期限。对象在它自己的
+                    // context 里读，避免跨线程碰托管对象。
+                    var expiration: Date?
+                    if let context = app.managedObjectContext
+                    {
+                        context.performAndWait { expiration = app.expirationDate }
+                    }
+                    if let expiration, earliestExpiration == nil || expiration < earliestExpiration!
+                    {
+                        earliestExpiration = expiration
+                    }
+                case .failure(let error):
+                    failed += 1
+                    if firstFailureReason == nil
+                    {
+                        firstFailureReason = error.localizedDescription
+                    }
                 }
             }
-            self.markFinished(continuation: continuation, summary: "成功 \(succeeded) 个，失败 \(failed) 个")
+
+            let notice: CellularWorkflowCompletionNotice
+            if failed == 0
+            {
+                var body = "成功 \(succeeded) 个"
+                if let earliestExpiration
+                {
+                    body += "，新到期 \(Self.expirationDateText(earliestExpiration))"
+                }
+                notice = CellularWorkflowCompletionNotice(title: "蜂窝续签完成", body: body)
+            }
+            else
+            {
+                var body = "成功 \(succeeded) 个，失败 \(failed) 个"
+                if let firstFailureReason
+                {
+                    body += "：\(Self.truncatedReason(firstFailureReason))"
+                }
+                notice = CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: body)
+            }
+            self.markFinished(continuation: continuation, summary: "成功 \(succeeded) 个，失败 \(failed) 个", notice: notice)
         }
         catch OperationError.noInstalledApps
         {
-            self.markFinished(continuation: continuation, summary: "没有可刷新的应用")
+            self.markFinished(continuation: continuation,
+                              summary: "没有可刷新的应用",
+                              notice: CellularWorkflowCompletionNotice(title: "蜂窝续签完成", body: "没有可刷新的应用"))
         }
         catch
         {
-            self.markFinished(continuation: continuation, summary: "续签失败：\(error.localizedDescription)")
+            self.markFinished(continuation: continuation,
+                              summary: "续签失败：\(error.localizedDescription)",
+                              notice: CellularWorkflowCompletionNotice(title: "蜂窝续签未全部完成", body: "续签失败：\(Self.truncatedReason(error.localizedDescription))"))
         }
     }
 
-    private func markFinished(continuation: String, summary: String)
+    /// 会话收尾的唯一入口（管线真跑完才走这里）：写结束状态与摘要，
+    /// 然后发成败通知。注意 begin()/continueSession() 里的孤儿对账
+    /// 收尾不走这个方法——那种「进程被杀、上次会话已中断」的对账
+    /// 不是用户主动跑完的一次续签，不发通知，免得用户收到莫名其妙
+    /// 的提醒。
+    private func markFinished(continuation: String, summary: String, notice: CellularWorkflowCompletionNotice?)
     {
-        self.lock.withLock {
+        let didFinish: Bool = self.lock.withLock {
             self.pipelineRunningInThisProcess = false
-            guard var session = self.snapshotLocked(), session.continuation == continuation, !session.finished else { return }
+            guard var session = self.snapshotLocked(), session.continuation == continuation, !session.finished else { return false }
             session.finished = true
             session.awaitingConfirmation = false
             // 结束时纸条上的期望状态一律是「开着」，与指令侧
@@ -526,6 +588,66 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             self.session = session
             self.persistLocked()
             debugLog("[CellularWorkflow] Session \(continuation) finished: \(summary)")
+            return true
         }
+
+        // 状态落盘之后再发通知：只有本次调用真正把会话收尾的
+        // 才发，重复收尾不会重复发。
+        if didFinish, let notice
+        {
+            self.postCompletionNotification(continuation: continuation, notice: notice)
+        }
+    }
+
+    // MARK: - 成败通知
+
+    private static let completionNotificationIDPrefix = "sidestore-cellular-workflow-completion"
+
+    /// 发一条立即呈现的本地通知（顶部横幅/锁屏/通知中心）。
+    /// 授权请求由 AppDelegate 统一做，这里不新造授权逻辑：
+    /// 先查授权状态，没授权就只打日志静默跳过，绝不让会话
+    /// 收尾因为通知失败而报错。
+    private func postCompletionNotification(continuation: String, notice: CellularWorkflowCompletionNotice)
+    {
+        #if !os(tvOS)
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus
+            {
+            case .authorized, .provisional, .ephemeral:
+                let content = UNMutableNotificationContent()
+                content.title = notice.title
+                content.body = notice.body
+                content.sound = .default
+
+                let request = UNNotificationRequest(identifier: "\(Self.completionNotificationIDPrefix).\(continuation)", content: content, trigger: nil)
+                center.add(request) { error in
+                    if let error
+                    {
+                        debugLog("[CellularWorkflow] Failed to post completion notification for session \(continuation): \(error.localizedDescription)")
+                    }
+                }
+            default:
+                debugLog("[CellularWorkflow] Completion notification skipped for session \(continuation): notifications not authorized (status \(settings.authorizationStatus.rawValue))")
+            }
+        }
+        #endif
+    }
+
+    /// 失败原因只取第一行并截到一句话的长度，通知正文不铺长文。
+    private static func truncatedReason(_ text: String) -> String
+    {
+        let firstLine = text.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? text
+        let limit = 60
+        guard firstLine.count > limit else { return firstLine }
+        return String(firstLine.prefix(limit)) + "…"
+    }
+
+    private static func expirationDateText(_ date: Date) -> String
+    {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日"
+        return formatter.string(from: date)
     }
 }
