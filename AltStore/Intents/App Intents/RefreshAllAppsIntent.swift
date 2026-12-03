@@ -35,15 +35,15 @@ class IntentError: NSError, CustomLocalizedStringResourceConvertible, @unchecked
 @available(iOS 17.0, tvOS 17.0, *)
 struct InstallIPAIntent: AppIntent, ProgressReportingIntent
 {
-    static var title: LocalizedStringResource = "Install IPA"
-    static var description = IntentDescription("Installs an IPA file with SideStore.")
+    static var title: LocalizedStringResource = "安装 IPA"
+    static var description = IntentDescription("使用 SideStore 安装一个 IPA 文件。")
     static var openAppWhenRun = false
 
-    @Parameter(title: "IPA File")
+    @Parameter(title: "IPA 文件")
     var ipaFile: IntentFile
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Install \(\.$ipaFile)")
+        Summary("安装 \(\.$ipaFile)")
     }
 
     init()
@@ -97,6 +97,16 @@ extension RefreshAllAppsIntent
             self.operation = operation
         }
     }
+    
+    private actor ResultActor
+    {
+        private(set) var refreshedCount: Int = 0
+        
+        func setRefreshedCount(_ count: Int)
+        {
+            self.refreshedCount = count
+        }
+    }
 }
 
 @available(iOS 17.0, tvOS 17.0, *)
@@ -104,17 +114,17 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
 {
     static let intentClassName = "RefreshAllIntent"
     
-    static var title: LocalizedStringResource = "Refresh All Apps"
-    static var description = IntentDescription("Refreshes your sideloaded apps to prevent them from expiring.")
+    static var title: LocalizedStringResource = "刷新所有应用"
+    static var description = IntentDescription("刷新你侧载的应用，防止它们过期。")
     
     static var parameterSummary: some ParameterSummary {
-        Summary("Refresh All Apps")
+        Summary("刷新所有应用")
     }
     
     static var predictionConfiguration: some IntentPredictionConfiguration {
         IntentPrediction {
             DisplayRepresentation(
-                title: "Refresh All Apps",
+                title: "刷新所有应用",
                 subtitle: ""
             )
         }
@@ -123,6 +133,7 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     let presentsNotifications: Bool
     
     private let operationActor = OperationActor()
+    private let resultActor = ResultActor()
     
     init(presentsNotifications: Bool)
     {
@@ -137,7 +148,7 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
         self.init(presentsNotifications: false)
     }
     
-    func perform() async throws -> some IntentResult & ProvidesDialog
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog
     {
         do
         {
@@ -146,7 +157,8 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
             
             try await withThrowingTaskGroup(of: Void.self) { taskGroup in
                 taskGroup.addTask {
-                    try await self.refreshAllApps()
+                    let refreshedCount = try await self.refreshAllApps()
+                    await self.resultActor.setRefreshedCount(refreshedCount)
                 }
                 
                 taskGroup.addTask {
@@ -174,7 +186,8 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
                 }
             }
             
-            return .result(dialog: "All apps have been refreshed.")
+            let refreshedCount = await self.resultActor.refreshedCount
+            return .result(value: refreshedCount, dialog: "已刷新 \(refreshedCount) 个应用。")
         }
         catch
         {
@@ -187,30 +200,41 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
 @available(iOS 17.0, tvOS 17.0, *)
 private extension RefreshAllAppsIntent
 {
-    func refreshAllApps() async throws
+    func refreshAllApps() async throws -> Int
     {
         try await DatabaseManager.shared.start()
         
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
         
-        try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
             let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications) { (result) in
                 do
                 {
                     let results = try result.get()
                     
+                    // 返回值口径：本次成功续签的应用数。
+                    // 沿用原有语义——只要有一个应用失败就整体抛错，
+                    // 不返回部分计数（快捷指令会停下并显示错误）。
+                    var refreshedCount = 0
+                    
                     for (_, result) in results
                     {
-                        guard case let .failure(error) = result else { continue }
-                        throw error
+                        switch result
+                        {
+                        case .success:
+                            refreshedCount += 1
+                            
+                        case .failure(let error):
+                            throw error
+                        }
                     }
                     
-                    continuation.resume()
+                    continuation.resume(returning: refreshedCount)
                 }
                 catch OperationError.noInstalledApps
                 {
-                    continuation.resume()
+                    continuation.resume(returning: 0)
                 }
                 catch
                 {

@@ -14,46 +14,46 @@ public struct ShortcutsProvider: AppShortcutsProvider
     public static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: RefreshAllAppsIntent(),
                     phrases: [
-                        "Refresh \(.applicationName)",
-                        "Refresh \(.applicationName) apps",
-                        "Refresh my \(.applicationName) apps",
-                        "Refresh apps with \(.applicationName)",
+                        "用 \(.applicationName) 刷新应用",
+                        "刷新 \(.applicationName) 的应用",
+                        "刷新我的 \(.applicationName) 应用",
+                        "通过 \(.applicationName) 刷新应用",
                     ],
-                    shortTitle: "Refresh All Apps",
+                    shortTitle: "刷新所有应用",
                     systemImageName: "arrow.triangle.2.circlepath")
 
         AppShortcut(intent: InstallIPAIntent(),
                     phrases: [
-                        "Install IPA with \(.applicationName)",
-                        "Install an IPA with \(.applicationName)",
+                        "用 \(.applicationName) 安装 IPA",
+                        "通过 \(.applicationName) 安装一个 IPA",
                     ],
-                    shortTitle: "Install IPA",
+                    shortTitle: "安装 IPA",
                     systemImageName: "square.and.arrow.down")
 
         AppShortcut(intent: RequiresCellularRenewalWorkflowIntent(),
                     phrases: [
-                        "Check renewal network with \(.applicationName)",
+                        "用 \(.applicationName) 检查续签网络",
                     ],
                     shortTitle: "检查续签网络",
                     systemImageName: "network")
 
         AppShortcut(intent: BeginCellularRenewalWorkflowIntent(),
                     phrases: [
-                        "Begin cellular renewal with \(.applicationName)",
+                        "用 \(.applicationName) 开始蜂窝续签",
                     ],
                     shortTitle: "开始蜂窝续签",
                     systemImageName: "play.circle")
 
         AppShortcut(intent: ContinueCellularRenewalWorkflowIntent(),
                     phrases: [
-                        "Next cellular renewal step with \(.applicationName)",
+                        "用 \(.applicationName) 进行下一步蜂窝续签",
                     ],
                     shortTitle: "下一步蜂窝续签",
                     systemImageName: "forward.end")
 
         AppShortcut(intent: FinishCellularRenewalWorkflowIntent(),
                     phrases: [
-                        "Finish cellular renewal with \(.applicationName)",
+                        "用 \(.applicationName) 结束蜂窝续签",
                     ],
                     shortTitle: "结束蜂窝续签",
                     systemImageName: "checkmark.circle")
