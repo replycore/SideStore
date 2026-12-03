@@ -37,16 +37,30 @@ extension UpdateCollectionViewCell
 //    @IBOutlet var versionDescriptionTextView: CollapsingTextView!
     @IBOutlet var versionDescriptionTextView: CollapsingMarkdownView!
     
-    /// Ann's fork: "ignore this update" text button. It lives in the
-    /// bottom action row (see awakeFromNib), left of the update pill.
+    /// Ann's fork: "ignore this update" button. It lives in the
+    /// bottom action row (see awakeFromNib), left of the update pill,
+    /// as a long secondary capsule matching the update button's
+    /// shape: filled with the neutral secondary system fill and
+    /// label-colored text, so it reads as the quieter of the pair
+    /// in both light and dark mode.
     /// The title is a literal, like this fork's other added strings,
     /// so it displays the same with or without the translator module.
     let ignoreButton: UIButton = {
         let button = UIButton(type: .system)
         button.translatesAutoresizingMaskIntoConstraints = false
-        button.setTitle("忽略", for: .normal)
-        button.setTitleColor(.secondaryLabel, for: .normal)
-        button.titleLabel?.font = UIFont.systemFont(ofSize: 14)
+        
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = "忽略"
+        configuration.baseBackgroundColor = .secondarySystemFill
+        configuration.baseForegroundColor = .label
+        configuration.cornerStyle = .capsule
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+            var outgoing = incoming
+            outgoing.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+            return outgoing
+        }
+        button.configuration = configuration
+        
         return button
     }()
     
@@ -82,23 +96,28 @@ extension UpdateCollectionViewCell
         // Ann's fork: the banner's own button sits on the title row,
         // where long app names run into it, so hide it (this cell
         // type only; AppBannerView is shared and stays untouched)
-        // and move both actions to a right-aligned row at the bottom
-        // of the card. The XIB lays the card out as a vertical stack
-        // view (banner, then release notes), so the row goes in as a
-        // third arranged subview and the card simply grows by the
-        // row's height.
+        // and move both actions to a row of long capsules centered
+        // at the bottom of the card. The XIB lays the card out as a
+        // vertical stack view (banner, then release notes), so the
+        // row goes in as a third arranged subview and the card
+        // simply grows by the row's height.
         self.bannerView.button.isHidden = true
         self.bannerView.buttonLabel.isHidden = true
         
-        let spacerView = UIView()
-        spacerView.translatesAutoresizingMaskIntoConstraints = false
-        spacerView.setContentHuggingPriority(UILayoutPriority(1), for: .horizontal)
-        spacerView.setContentCompressionResistancePriority(UILayoutPriority(1), for: .horizontal)
-        
-        let buttonRow = UIStackView(arrangedSubviews: [spacerView, self.ignoreButton, self.updateButton])
+        // Two long capsules side by side, each taking half the row
+        // (fillEqually), inset by the card's usual horizontal margin.
+        // The fixed 44pt height matches the tall capsule buttons on
+        // the app cards below; the update PillButton keeps all of
+        // its own behavior (progress, activity state, tap-to-cancel)
+        // at this height, since it just renders into its bounds.
+        let buttonRow = UIStackView(arrangedSubviews: [self.ignoreButton, self.updateButton])
         buttonRow.axis = .horizontal
-        buttonRow.alignment = .center
+        buttonRow.alignment = .fill
+        buttonRow.distribution = .fillEqually
         buttonRow.spacing = 12
+        buttonRow.layoutMargins = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        buttonRow.isLayoutMarginsRelativeArrangement = true
+        buttonRow.heightAnchor.constraint(equalToConstant: 44).isActive = true
         
         if let stackView = self.bannerView.superview as? UIStackView
         {
@@ -111,11 +130,12 @@ extension UpdateCollectionViewCell
         }
         else
         {
-            // Fallback (unexpected XIB shape): pin the row to the
-            // card's bottom-right corner directly.
+            // Fallback (unexpected XIB shape): pin the row across the
+            // card's bottom, inset by the same horizontal margin.
             buttonRow.translatesAutoresizingMaskIntoConstraints = false
             self.contentView.addSubview(buttonRow)
-            NSLayoutConstraint.activate([buttonRow.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -16),
+            NSLayoutConstraint.activate([buttonRow.leadingAnchor.constraint(equalTo: self.contentView.leadingAnchor, constant: 16),
+                                         buttonRow.trailingAnchor.constraint(equalTo: self.contentView.trailingAnchor, constant: -16),
                                          buttonRow.bottomAnchor.constraint(equalTo: self.contentView.bottomAnchor, constant: -12)])
         }
         
