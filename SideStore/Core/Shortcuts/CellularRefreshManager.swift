@@ -30,6 +30,33 @@ public final class CellularRefreshManager: @unchecked Sendable {
         set { UserDefaults.standard.cellularRefreshDataTurnedOff = newValue }
     }
 
+    /// Set when a turn-on failed because the app was backgrounded (open
+    /// returned false). The next activation retries the restore once, so
+    /// data is not left off forever after a refresh that completed while
+    /// the Shortcuts app was in the foreground.
+    private var cachedForegroundRestorePending = false
+    private var foregroundRestorePending: Bool {
+        get { lock.withLock { cachedForegroundRestorePending } }
+        set { lock.withLock { cachedForegroundRestorePending = newValue } }
+    }
+
+    /// One-shot foreground retry: a turn-on that fails while backgrounded
+    /// cannot be retried immediately (open keeps failing), so remember to
+    /// retry once when the app becomes active again. The observer is
+    /// installed once for the singleton's lifetime and no-ops unless a
+    /// restore is pending, so there is nothing to tear down.
+    private func scheduleForegroundRestore() {
+        foregroundRestorePending = true
+        debugLog("[CellularRefreshManager] Turn-on failed while backgrounded; will retry once when the app becomes active.")
+    }
+
+    private func handleDidBecomeActive() {
+        guard foregroundRestorePending else { return }
+        foregroundRestorePending = false
+        debugLog("[CellularRefreshManager] App became active; retrying the pending cellular-data restore.")
+        Task { _ = await self.turnOnDataIfNeeded(includePersisted: true) }
+    }
+
     /// Best-effort recovery: if a previous run died with cellular data off,
     /// turn it back on once. Safe to call at launch or before Begin; no-ops
     /// when nothing was left off.
@@ -37,7 +64,7 @@ public final class CellularRefreshManager: @unchecked Sendable {
     public func restoreDataIfLeftOff() async -> Bool {
         guard persistedDataTurnedOff else { return false }
         debugLog("[CellularRefreshManager] Previous run left cellular data off; restoring once.")
-        return await turnOnDataIfNeeded()
+        return await turnOnDataIfNeeded(includePersisted: true)
     }
 
     /// Loopback-only readiness probe (no network check): is the minimuxer
@@ -47,7 +74,23 @@ public final class CellularRefreshManager: @unchecked Sendable {
         return await waitForMinimuxerReady(timeout: timeout)
     }
 
-    private init() {}
+    private init() {
+        // Retry a failed turn-on once when the app returns to the
+        // foreground. (open fails while backgrounded, so a post-install
+        // turn-on that runs while Shortcuts is in front would otherwise
+        // leave data off with no retry.) The handler no-ops unless a
+        // restore was scheduled, so the observer can stay installed.
+        // (The token is intentionally discarded: the singleton lives for
+        // the app's lifetime and the handler no-ops unless a restore is
+        // pending, so there is nothing to tear down.)
+        _ = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.handleDidBecomeActive()
+        }
+    }
 
     public var isSupported: Bool {
         #if os(tvOS)
@@ -273,12 +316,17 @@ public final class CellularRefreshManager: @unchecked Sendable {
     }
 
     @discardableResult
-    public func turnOnDataIfNeeded(addOnDelay: TimeInterval = 0) async -> Bool {
-        // Restore when either this run turned data off (in-memory flag) or a
-        // previous run died with data off (persisted flag). The in-memory
-        // flag alone is lost on restart, so without the persisted one a
-        // later restore would return false here and data would stay off.
-        guard didTurnOffData || persistedDataTurnedOff else { return false }
+    public func turnOnDataIfNeeded(addOnDelay: TimeInterval = 0, includePersisted: Bool = false) async -> Bool {
+        // Per-operation cleanup (default): only restore when THIS run
+        // turned data off. A previous run's leftover (persisted flag) must
+        // not make a new refresh turn data ON before its own batch install
+        // — that races with the batch's turn-off and can leave data on (or
+        // toggling) during the profile install, breaking the loopback
+        // (InvalidVPN early eof). Leftover recovery is
+        // restoreDataIfLeftOff()'s job (boot + the foreground retry),
+        // which passes includePersisted: true.
+        let needsRestore = didTurnOffData || (includePersisted && persistedDataTurnedOff)
+        guard needsRestore else { return false }
 
         // Silent mode never turns data off, so there is normally nothing to
         // restore — except when a previous non-silent run died with data off
@@ -319,6 +367,13 @@ public final class CellularRefreshManager: @unchecked Sendable {
         if success {
             didTurnOffData = false
             persistedDataTurnedOff = false
+        } else {
+            // The open failed, almost always because the app is
+            // backgrounded (Shortcuts is in front after TurnOffData). Do
+            // not leave data off silently: retry once when the app becomes
+            // active again. The persisted flag stays set until the retry
+            // succeeds, so a later boot can also recover it.
+            scheduleForegroundRestore()
         }
         let effectiveBaseDelay = turnOnDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOnDataBaseDelay
         await sleep(baseDelay: effectiveBaseDelay, addOnDelay: addOnDelay)
