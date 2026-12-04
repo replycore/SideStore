@@ -119,8 +119,24 @@ public final class AuthManager: @unchecked Sendable {
     }
 
     public func getAuthenticatedTeam() async throws -> ALTTeam {
-        if let team = self.team {
-            return team
+        if let cachedTeam = self.team {
+            // The cached team is per-process and is never invalidated
+            // when another process signs in or switches the active
+            // team, so a long-lived Shortcuts intent process can keep
+            // returning a stale team forever — every App ID lookup key
+            // then gets the wrong team suffix and misses the portal.
+            // Re-validate the cached identifier against the DB's
+            // active team (a cheap single-row fetch) and refresh the
+            // cache on mismatch. If the DB can't be read (not started
+            // yet) or holds no active team, keep the cached team
+            // rather than breaking the sign-in flow.
+            if let activeTeam = try? await self.resolveActiveTeam(),
+               activeTeam.identifier != cachedTeam.identifier {
+                debugLog("[AuthManager] Cached team \(cachedTeam.identifier) no longer matches active team \(activeTeam.identifier); refreshing cache.")
+                self.team = activeTeam
+                return activeTeam
+            }
+            return cachedTeam
         }
         
         let team = try await self.resolveActiveTeam()

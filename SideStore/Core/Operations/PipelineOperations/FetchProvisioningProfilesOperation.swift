@@ -333,11 +333,43 @@ private extension FetchProvisioningProfilesOperation{
             self.debugLog("[FetchProvisioningProfiles] Found existing App ID on portal: \(appID.bundleIdentifier)")
             return appID
         } else {
+            // Defense in depth: the computed bundleIdentifier can be
+            // wrong when the pipeline was handed a stale record, even
+            // though the App ID already exists on the portal under the
+            // record's exact resigned ID. Before spending a quota slot
+            // on addAppID, try the InstalledApp record's own
+            // identifiers against the portal list and reuse on a
+            // match.
+            for candidate in await self.recordBundleIDCandidates(for: target) {
+                if let appID = appIDs.first(where: { $0.bundleIdentifier.lowercased() == candidate.lowercased() }) {
+                    self.debugLog("[FetchProvisioningProfiles] Reusing existing App ID on portal via record fallback: \(appID.bundleIdentifier) (computed key '\(bundleIdentifier)' missed)")
+                    return appID
+                }
+            }
+
             let requiredAppIDs = 1 + target.extensions.count
             let availableAppIDs = max(0, Team.maximumFreeAppIDs - appIDs.count)
             self.verboseLog("[FetchProvisioningProfiles] App ID not found on portal for '\(bundleIdentifier)'. Required: \(requiredAppIDs), Available: \(availableAppIDs) (teamType: \(team.type))")
             
             let sortedExpirationDates = appIDs.compactMap { $0.expirationDate }.sorted(by: { $0 < $1 })
+            
+            // Quota guard: when no App ID slot is free, creating one
+            // can only fail at Apple's portal with a bare 9120. Fail
+            // fast locally and name the earliest expiry so the user
+            // knows when to retry, instead of spending a portal
+            // round-trip on a request Apple will reject.
+            if availableAppIDs == 0 {
+                let message: String
+                if let earliestExpiry = sortedExpirationDates.first {
+                    let formatter = DateFormatter()
+                    formatter.dateStyle = .medium
+                    formatter.timeStyle = .none
+                    message = "Your maximum App ID limit has been reached (10 App IDs per 7 days). The next App ID slot frees on \(formatter.string(from: earliestExpiry)). Please try again after that date."
+                } else {
+                    message = "Your maximum App ID limit has been reached (10 App IDs per 7 days). Please try again after an App ID expires."
+                }
+                throw OperationError.invalidParameters(message)
+            }
             
             let appIDName = self.sanitizeAppIDName(name: name, bundleIdentifier: bundleIdentifier)
             
@@ -346,6 +378,42 @@ private extension FetchProvisioningProfilesOperation{
             self.context.sharedContext.appendAppID(appID)
             self.debugLog("[FetchProvisioningProfiles] Successfully registered new App ID '\(appID.bundleIdentifier)' on Apple portal.")
             return appID
+        }
+    }
+    
+    /// Bundle-ID candidates from the InstalledApp record itself, for
+    /// the registerAppID reuse fallback: the record's exact
+    /// resignedBundleIdentifier, its plain bundleIdentifier, and —
+    /// for an extension target — the resigned parent ID plus the
+    /// extension suffix. The record is re-fetched by objectID in the
+    /// operation's dbBackgroundContext (same pattern as the
+    /// profile-fetch identity fallback), so a stale caller object
+    /// can't poison the lookup; only the objectID and the target's
+    /// bundle-ID string cross into the closure.
+    private func recordBundleIDCandidates(for target: ProfileFetchTarget) async -> [String] {
+        guard let installedApp = self.context.installedApp else { return [] }
+        let installedAppObjectID = installedApp.objectID
+        let targetBundleID = target.bundleIdentifier
+        let dbContext = self.context.dbBackgroundContext
+        return await dbContext.perform {
+            // existingObject (not object(with:)): a record deleted by
+            // another process throws instead of handing back a fault
+            // that would crash on first property access.
+            guard let object = try? dbContext.existingObject(with: installedAppObjectID),
+                  let record = object as? InstalledApp else { return [] }
+            var ids: [String] = []
+            if !record.resignedBundleIdentifier.isEmpty {
+                ids.append(record.resignedBundleIdentifier)
+            }
+            if !record.bundleIdentifier.isEmpty {
+                ids.append(record.bundleIdentifier)
+            }
+            if targetBundleID.hasPrefix(record.bundleIdentifier + "."),
+               !record.resignedBundleIdentifier.isEmpty {
+                let suffix = String(targetBundleID.dropFirst(record.bundleIdentifier.count))
+                ids.append(record.resignedBundleIdentifier + suffix)
+            }
+            return ids
         }
     }
     

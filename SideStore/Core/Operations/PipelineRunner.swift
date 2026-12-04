@@ -350,11 +350,52 @@ final class PipelineRunner: Sendable
         }
         
         if let app = operation.app as? InstalledApp {
+            // The InstalledApp handed in by the caller belongs to the
+            // caller's context (in the Shortcuts intent: its
+            // viewContext; in-app: the main viewContext). That
+            // context's realised values are per-process and never
+            // invalidated when another process updates the store, so
+            // useMainProfile / customBundleIdentifier /
+            // appBundleFingerprint read off the passed-in object can
+            // be stale — a stale useMainProfile=false makes the
+            // refresh register extension App IDs instead of reusing
+            // the main one, and a stale fingerprint makes fileURL
+            // point at a .app that was never staged. Re-fetch the
+            // record in the pipeline's own fresh background context
+            // (group.dbContext) and read those fields from the fresh
+            // object on its own queue; only the objectID crosses into
+            // the closure. The caller's object is kept as
+            // context.installedApp (downstream code only uses it for
+            // its objectID and re-fetches), so the change is limited
+            // to the pipeline-critical fields.
+            let appObjectID = app.objectID
+            let dbContext = group.dbContext
+            let freshFields: (useMainProfile: Bool, customBundleIdentifier: String?, appBundleFingerprint: String?, fileURL: URL)? = await dbContext.perform {
+                // existingObject (not object(with:)): a record deleted
+                // by another process mid-pipeline throws instead of
+                // handing back a fault that would crash on first
+                // property access.
+                guard let object = try? dbContext.existingObject(with: appObjectID),
+                      let record = object as? InstalledApp else { return nil }
+                return (record.useMainProfile, record.customBundleIdentifier, record.appBundleFingerprint, record.fileURL)
+            }
             context.installedApp = app
-            context.appBundleFingerprint = app.appBundleFingerprint
-            context.useMainProfile = app.useMainProfile
-            context.customBundleIdentifier = app.customBundleIdentifier
-            context.targetAppBundle = ALTApplication(fileURL: app.fileURL)
+            if let freshFields {
+                context.appBundleFingerprint = freshFields.appBundleFingerprint
+                context.useMainProfile = freshFields.useMainProfile
+                context.customBundleIdentifier = freshFields.customBundleIdentifier
+                context.targetAppBundle = ALTApplication(fileURL: freshFields.fileURL)
+            } else {
+                // The record is gone from the store (deleted in
+                // another process); fall back to the caller's values
+                // so the pipeline fails at the same step it would
+                // have, with the existing error, instead of reading
+                // a dangling fault.
+                context.appBundleFingerprint = app.appBundleFingerprint
+                context.useMainProfile = app.useMainProfile
+                context.customBundleIdentifier = app.customBundleIdentifier
+                context.targetAppBundle = ALTApplication(fileURL: app.fileURL)
+            }
         }
         
         context.beginInstallationHandler = { (installedApp) in

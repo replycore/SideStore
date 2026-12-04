@@ -457,6 +457,13 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 // 过滤都在 context.perform 里做完再交出去。
                 let context = DatabaseManager.shared.viewContext
                 let installedApps: [InstalledApp] = await context.perform {
+                    // 与 RefreshAllAppsIntent 同理：本进程的 viewContext
+                    // 是常驻的，已实例化的对象不会自动跟上主应用进程对
+                    // 数据库的改动。先把已实例化的对象全部打回 fault，
+                    // 后面的取名单再从库里读当前值，避免管线拿到旧的
+                    // useMainProfile / 团队。这只是便宜的一层，管线
+                    // 自己的重取（PipelineRunner）才是治本的。
+                    context.refreshAllObjects()
                     let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
 
                     // 工作流路径自己的选应用过滤（只这一条路，共用的

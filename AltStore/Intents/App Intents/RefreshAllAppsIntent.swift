@@ -220,6 +220,13 @@ private extension RefreshAllAppsIntent
         // 过滤都在 context.perform 里做完再交出去。
         let context = DatabaseManager.shared.viewContext
         let installedApps: [InstalledApp] = await context.perform {
+            // 快捷指令进程的 viewContext 是常驻的，已实例化的对象
+            // 不会自动跟上主应用进程对数据库的改动（比如新装版把
+            // useMainProfile 改成 true）。先把已实例化的对象全部
+            // 打回 fault，后面的取名单再从库里读当前值，避免管线
+            // 拿到旧的 useMainProfile / 团队。这只是便宜的一层，
+            // 管线自己的重取（PipelineRunner）才是治本的。
+            context.refreshAllObjects()
             let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
 
             // 编号为空的残缺记录进管线必死——这类记录在任何路径上
