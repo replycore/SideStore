@@ -129,13 +129,7 @@
 				"My Apps/InstalledAppsCollectionHeaderView.xib" = (
 					ios,
 				);
-				"My Apps/UpdateCollectionViewCell.xib" = (
-					ios,
-				);
 				"My Apps/tvOS/InstalledAppsCollectionHeaderView.xib" = (
-					tvos,
-				);
-				"My Apps/tvOS/UpdateCollectionViewCell.xib" = (
 					tvos,
 				);
 				News/NewsCollectionViewCell.xib = (

@@ -127,21 +127,18 @@ enum CellularWorkflowHandoff
     }
 }
 
-// MARK: - LC 宿主语境护栏（二合一甲-2）
+// MARK: - LC 宿主语境护栏
 //
-// 甲-2 起，LC 宿主进程启动时会把 SideStoreApp.framework 预装进进程
-// （只 dlopen、不跑 app main），好让这四个真口的类型在宿主进程里可
-// 查——系统生效登记落在真类型上，冷进程里没装框架时投递第一步就报
-// ActionNotFound（330 真机实证）。代价是：投递可能直接落进宿主进程
-// 的真口 perform，而宿主里 SS 根本没在岗，绝不能在那里跑协调器/
-// 管线。所以四个 perform 开头先判语境：
+// 四个 perform 开头先判语境：
 // - SS 在岗（独立版、二合一 guest/接管）→ 走原有本地执行，一行不变；
-// - LC 宿主语境 → 经 LC 侧的转发桥（SideStoreSupport 的
-//   LCCellularWorkflowHostForwarder，与 LC 代理口共用同一条
-//   RefreshHandler 转发路）把调用送进 LiveProcess 里的 SS guest，
-//   把 guest 的结果原样带回；转发失败时按 LC 代理口（a636a94）的
-//   同口径兜底：检查回 false、开始抛错、下一步回保底纸条、结束回
-//   false，绝不让指令断在半路把蜂窝数据忘在关着。
+// - LC 宿主语境（SS 没在岗）→ 绝不在宿主里跑协调器/管线，直接按
+//   LC 代理口的同口径兜底：检查回 false、开始抛错、下一步回保底
+//   纸条、结束回 false，绝不让指令断在半路把蜂窝数据忘在关着。
+//
+// 背景：二合一冷投递修复（甲-2）已放弃并删码——LC 宿主不再预装本
+// 框架，当年的转发桥也已删除，宿主语境在现行包里实际已不可达；
+// 这道判定留作防御，万一将来宿主进程里再出现本框架的副本，四个
+// perform 仍只会走兜底、不会误跑管线。
 //
 // 语境信号用 LC 自己的 NSUserDefaults.isSideStore（LC 主二进制给
 // NSUserDefaults 加的类目）：它只在二合一里存在，且恰好在 SS 被当作
@@ -154,33 +151,6 @@ enum CellularWorkflowHandoff
 @available(iOS 17.0, tvOS 17.0, *)
 enum CellularWorkflowHostForwarding
 {
-    struct ForwardedResult
-    {
-        var continuation: String
-        var cellularEnabled: Bool
-        var finished: Bool
-        var boolValue: Bool
-    }
-
-    enum ForwardError: LocalizedError
-    {
-        /// 转发桥不在（理论上只会发生在二合一包损坏时）。
-        case bridgeUnavailable
-        /// 转发超时（桥内 RefreshHandler 自己有 120 秒上限，这里再留余量）。
-        case timedOut
-        /// 转发路返回的错误原文。
-        case failed(String)
-
-        var errorDescription: String? {
-            switch self
-            {
-            case .bridgeUnavailable: return "LiveContainer 的蜂窝续签转发桥不可用。"
-            case .timedOut: return "蜂窝续签工作流动作转发超时。"
-            case .failed(let message): return message
-            }
-        }
-    }
-
     /// 当前进程是不是「LC 宿主、SS 没在岗」。
     static var isLiveContainerHostContext: Bool
     {
@@ -195,50 +165,6 @@ enum CellularWorkflowHostForwarding
         let implementation = UserDefaults.method(for: selector)
         let isSideStore = unsafeBitCast(implementation, to: IsSideStoreIMP.self)
         return !isSideStore(UserDefaults.self, selector)
-    }
-
-    /// 把一次真口调用转发给 SS guest 执行，返回 guest 的纸条字段。
-    /// 桥的形状是「启动拿号 + 轮询取结果」，跨二进制只传普通对象，
-    /// 不传 block 与 Swift 类型（见 LC 侧 LCCellularWorkflowHostForwarder）。
-    static func forward(identifier: String, continuation: String) async throws -> ForwardedResult
-    {
-        guard let forwarderClass = NSClassFromString("LCCellularWorkflowHostForwarder") as? NSObject.Type else
-        {
-            throw ForwardError.bridgeUnavailable
-        }
-
-        let startSelector = NSSelectorFromString("startForwardWithIdentifier:continuation:")
-        guard forwarderClass.responds(to: startSelector),
-              let unmanagedCallID = forwarderClass.perform(startSelector, with: identifier as NSString, with: continuation as NSString),
-              let callID = unmanagedCallID.takeRetainedValue() as? String else
-        {
-            throw ForwardError.bridgeUnavailable
-        }
-
-        let pollSelector = NSSelectorFromString("forwardResultForCallID:")
-        let deadline = Date().addingTimeInterval(150)
-        while Date() < deadline
-        {
-            try await Task.sleep(nanoseconds: 250_000_000)
-
-            guard let unmanagedResult = forwarderClass.perform(pollSelector, with: callID as NSString) else
-            {
-                continue
-            }
-            guard let dictionary = unmanagedResult.takeRetainedValue() as? NSDictionary else
-            {
-                throw ForwardError.failed("LiveContainer 的蜂窝续签转发桥返回了无法识别的结果。")
-            }
-            if let error = dictionary["error"] as? String
-            {
-                throw ForwardError.failed(error)
-            }
-            return ForwardedResult(continuation: dictionary["continuation"] as? String ?? "",
-                                   cellularEnabled: (dictionary["cellularEnabled"] as? NSNumber)?.boolValue ?? true,
-                                   finished: (dictionary["finished"] as? NSNumber)?.boolValue ?? false,
-                                   boolValue: (dictionary["boolValue"] as? NSNumber)?.boolValue ?? false)
-        }
-        throw ForwardError.timedOut
     }
 }
 
@@ -255,22 +181,14 @@ struct RequiresCellularRenewalWorkflowIntent: AppIntent
 
     func perform() async throws -> some IntentResult & ReturnsValue<Bool>
     {
-        // 宿主语境护栏：转发给 guest 的真口；失败回 false，与 LC 代理口
-        // 同口径（让指令走 Wi-Fi 分支，不碰蜂窝开关）。判定必须赶在
-        // 取入场券之前——入场券文件在宿主进程里可能读到真共享目录，
-        // 宿主路径绝不碰交接文件。
+        // 宿主语境护栏：直接回 false，与 LC 代理口同口径（让指令走
+        // Wi-Fi 分支，不碰蜂窝开关）。判定必须赶在取入场券之前——
+        // 入场券文件在宿主进程里可能读到真共享目录，宿主路径绝不碰
+        // 交接文件。
         if CellularWorkflowHostForwarding.isLiveContainerHostContext
         {
-            do
-            {
-                let forwarded = try await CellularWorkflowHostForwarding.forward(identifier: "RequiresCellularRenewalWorkflowIntent", continuation: "")
-                return .result(value: forwarded.boolValue)
-            }
-            catch
-            {
-                debugLog("[CellularWorkflow] Requires host-forward failed (\(error.localizedDescription)), reporting false")
-                return .result(value: false)
-            }
+            debugLog("[CellularWorkflow] Requires in LC host context, reporting false")
+            return .result(value: false)
         }
 
         // 沿用现成判断：isCellularMode = 已支持 && 已启用 && 没有 Wi-Fi。
@@ -293,13 +211,11 @@ struct BeginCellularRenewalWorkflowIntent: AppIntent
 
     func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
     {
-        // 宿主语境护栏：转发给 guest 的真口。开始这一步失败就抛错，
-        // 与 LC 代理口同口径——此时会话还没建、蜂窝还没动，指令停下
-        // 来是安全的。
+        // 宿主语境护栏：直接抛错，与 LC 代理口同口径——此时会话还没
+        // 建、蜂窝还没动，指令停下来是安全的。
         if CellularWorkflowHostForwarding.isLiveContainerHostContext
         {
-            let forwarded = try await CellularWorkflowHostForwarding.forward(identifier: "BeginCellularRenewalWorkflowIntent", continuation: "")
-            return .result(value: CellularRenewalWorkflowStep(continuation: forwarded.continuation, cellularEnabled: forwarded.cellularEnabled, finished: forwarded.finished))
+            throw NSError(domain: "CellularWorkflow", code: 1, userInfo: [NSLocalizedDescriptionKey: "SideStore 未在运行，无法开始蜂窝续签。请先打开一次 SideStore 再运行此快捷指令。"])
         }
 
         // 协调员建会话并以 detached 任务点火真续签管线，随即返回纸条，
@@ -334,23 +250,14 @@ struct ContinueCellularRenewalWorkflowIntent: AppIntent
 
     func perform() async throws -> some IntentResult & ReturnsValue<CellularRenewalWorkflowStep>
     {
-        // 宿主语境护栏：转发给 guest 的真口；任何转发错误都回保底
-        // 纸条（蜂窝开、未结束）、绝不抛错，与 LC 代理口同口径——
-        // 指令循环中途一抛错，后面的无条件开数据收尾整段不跑，数据
-        // 可能被忘在关着。宿主进程里没有纸条缓存可读（那是 LC 代理
-        // 口一侧的存档），直接用保底纸条。
+        // 宿主语境护栏：直接回保底纸条（蜂窝开、未结束）、绝不抛错，
+        // 与 LC 代理口同口径——指令循环中途一抛错，后面的无条件开
+        // 数据收尾整段不跑，数据可能被忘在关着。宿主进程里没有纸条
+        // 缓存可读（那是 LC 代理口一侧的存档），直接用保底纸条。
         if CellularWorkflowHostForwarding.isLiveContainerHostContext
         {
-            do
-            {
-                let forwarded = try await CellularWorkflowHostForwarding.forward(identifier: "ContinueCellularRenewalWorkflowIntent", continuation: self.continuation)
-                return .result(value: CellularRenewalWorkflowStep(continuation: forwarded.continuation, cellularEnabled: forwarded.cellularEnabled, finished: forwarded.finished))
-            }
-            catch
-            {
-                debugLog("[CellularWorkflow] Continue host-forward failed (\(error.localizedDescription)), degrading to default step")
-                return .result(value: CellularRenewalWorkflowStep(continuation: self.continuation, cellularEnabled: true, finished: false))
-            }
+            debugLog("[CellularWorkflow] Continue in LC host context, degrading to default step")
+            return .result(value: CellularRenewalWorkflowStep(continuation: self.continuation, cellularEnabled: true, finished: false))
         }
 
         // 协调员先确认掉正挂起的开关请求（放行管线），再短轮询等管线
@@ -388,21 +295,12 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
 
     func perform() async throws -> some IntentResult & ReturnsValue<Bool>
     {
-        // 宿主语境护栏：转发给 guest 的真口；失败回 false（未确认
-        // 结束、会话保留），与 LC 代理口同口径，绝不抛错打断指令的
-        // 无条件开蜂窝收尾。
+        // 宿主语境护栏：直接回 false（未确认结束、会话保留），与 LC
+        // 代理口同口径，绝不抛错打断指令的无条件开蜂窝收尾。
         if CellularWorkflowHostForwarding.isLiveContainerHostContext
         {
-            do
-            {
-                let forwarded = try await CellularWorkflowHostForwarding.forward(identifier: "FinishCellularRenewalWorkflowIntent", continuation: self.continuation)
-                return .result(value: forwarded.boolValue)
-            }
-            catch
-            {
-                debugLog("[CellularWorkflow] Finish host-forward failed (\(error.localizedDescription)), reporting false")
-                return .result(value: false)
-            }
+            debugLog("[CellularWorkflow] Finish in LC host context, reporting false")
+            return .result(value: false)
         }
 
         // 收尾确认：会话已结束才清理存档并返回 true；
