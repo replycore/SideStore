@@ -151,12 +151,35 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog
     {
+        // The clock starts BEFORE the boot gate: the ~30s background
+        // AppIntent window starts when the system invokes the intent,
+        // not when the pipeline starts, so the guest's ~20s bound below
+        // must include any time spent waiting for boot.
+        let start = ContinuousClock.now
+        
+        // F3: do not start the pipeline until boot (including the
+        // minimuxer start) has settled. A cold guest launch otherwise
+        // races the detached boot sequence and the refresh can start
+        // before the minimuxer exists. A timeout is NOT fatal: log and
+        // proceed — the downstream ensureMinimuxerReady / isReady
+        // checks fail fast with a clear error if the minimuxer really
+        // is not ready.
+        let bootReady = await AppBootManager.shared.waitUntilReady(timeout: 10)
+        if !bootReady
+        {
+            debugLog("[RefreshAllAppsIntent] WARNING: boot did not settle within 10s; proceeding anyway — downstream readiness checks will fail fast if minimuxer is not ready.")
+        }
+        
         // The refresh runs in its own task so it is not cancelled when a
         // deadline fires; the pipeline itself is a background Operation and
         // keeps running either way. Keeping the Task lets us read the true
         // count when it finishes.
-        let start = ContinuousClock.now
-        let deadline27 = start + .seconds(27)
+        // Guest: no foreground continuation is possible and the
+        // background AppIntent window is ~30s, so the first wait is also
+        // the return bound (~20s). Standalone keeps the 27s foreground
+        // request + 55s return logic unchanged.
+        let isGuest = Self.isLiveContainerGuest
+        let firstWaitDeadline = start + .seconds(isGuest ? 20 : 27)
         let returnDeadline = start + .seconds(55)
         
         let refreshTask = Task { () throws -> Int in
@@ -167,8 +190,9 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
         
         do
         {
-            // Phase 1: wait up to ~27s for the refresh to finish.
-            if try await self.waitForRefresh(refreshTask, until: deadline27)
+            // Phase 1: wait up to ~27s (standalone) / ~20s (guest) for
+            // the refresh to finish.
+            if try await self.waitForRefresh(refreshTask, until: firstWaitDeadline)
             {
                 let refreshedCount = await self.resultActor.refreshedCount
                 // dialog 只要 IntentDialog，接不了带 table 的 LocalizedStringResource；
@@ -176,12 +200,27 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
                 return .result(value: refreshedCount, dialog: "Refreshed \(refreshedCount) apps.")
             }
             
-            // Past 27s: arm the finished notification so the real outcome
-            // is reported even if we return before the pipeline finishes.
+            // Past the first wait: arm the finished notification so the
+            // real outcome is reported even if we return before the
+            // pipeline finishes. (The operation is already armed early
+            // in refreshAllApps(); this is the deterministic backstop —
+            // by now AppManager's detached write has certainly landed.)
             let operation = await self.operationActor.operation
             operation?.presentsFinishedNotification = true
             
-            // Phase 2: foreground continuation.
+            // Guest: the ~30s background window is nearly spent at 20s
+            // and there is no foreground continuation to buy more time.
+            // Return now; the pipeline keeps running and the armed
+            // finished notification reports the real outcome.
+            if isGuest
+            {
+                let countSoFar = await self.resultActor.refreshedCount
+                // dialog 只要 IntentDialog，接不了带 table 的 LocalizedStringResource；
+                // 沿用字面量，运行时走 Localizable.strings（已有该键中文翻译）。
+                return .result(value: countSoFar, dialog: "Refresh continues in the background.")
+            }
+            
+            // Phase 2: foreground continuation (standalone only).
             // A guest hosted inside another app can never come to the
             // foreground on its own, so the request would suspend forever
             // there; skip it and go straight to the bounded wait.
@@ -202,9 +241,10 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
             }
             
             // Phase 3: wait for the refresh until the ~55s bound, then
-            // return early so Shortcuts never times out. The pipeline
-            // keeps running (it holds its own background task) and the
-            // armed finished notification reports the real outcome.
+            // return early so Shortcuts never times out. (Standalone
+            // only — the guest already returned above at ~20s.) The
+            // pipeline keeps running (it holds its own background task)
+            // and the armed finished notification reports the real outcome.
             if try await self.waitForRefresh(refreshTask, until: returnDeadline)
             {
                 let refreshedCount = await self.resultActor.refreshedCount
@@ -369,6 +409,15 @@ private extension RefreshAllAppsIntent
             self.progress.addChild(operation.progress, withPendingUnitCount: 1)
 
             Task {
+                // Arm the finished notification as soon as the operation
+                // exists, so the real outcome is reported even when
+                // perform() returns early (guest, ~20s) — do not wait
+                // until the first deadline. AppManager.backgroundRefresh
+                // writes presentsFinishedNotification from its own
+                // detached task; this task was created after it, so this
+                // write lands after it in practice. perform() arms it
+                // again after the first wait as a deterministic backstop.
+                operation.presentsFinishedNotification = true
                 await self.operationActor.set(operation)
             }
         }

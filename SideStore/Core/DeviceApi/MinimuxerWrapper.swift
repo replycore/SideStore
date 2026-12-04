@@ -226,29 +226,64 @@ public func isMinimuxerReady() async -> Result<Bool, MinimuxerError> {
     // must not report "not ready" when the loopback is fine. The
     // loopback reachability check (endpoint IP, utun, pairing) still
     // runs and still fails honestly when the loopback is down.
-    let result = await minimuxer.core.isReady(withNetworkCheck: false)
-    
-    if case .failure(let error) = result
-    {
-        // A failed verdict is most often a stale endpoint
-        // registration (cleared by a transient path event during
-        // startup), not a broken path — the same reason tapping
-        // Confirm in Connection Config turns its indicator green:
-        // that button re-binds the config and re-checks. Do that here
-        // before reporting failure, so no caller (status dot, refresh
-        // gate, intents) ever acts on a stale verdict.
-        debugLog("[SideStore] isMinimuxerReady: initial check failed (\(error)); re-binding connection config and re-checking")
+    //
+    // A failed verdict is most often a stale endpoint registration
+    // (cleared by a transient path event during startup), not a broken
+    // path — the same reason tapping Confirm in Connection Config
+    // turns its indicator green: that button re-binds the config and
+    // re-checks. Do that here before reporting failure, so no caller
+    // (status dot, refresh gate, intents) ever acts on a stale verdict.
+    // Retry with backoff: up to 5 attempts, ~300ms apart, re-binding
+    // the connection config (which also refreshes the endpoint) before
+    // each retry. Only report failure after all attempts are exhausted.
+    let maxAttempts = 5
+    let retryDelayNanoseconds: UInt64 = 300_000_000
+    var result = await minimuxer.core.isReady(withNetworkCheck: false)
+    var attempt = 1
+    while case .failure(let error) = result, attempt < maxAttempts, !Task.isCancelled {
+        debugLog("[SideStore] isMinimuxerReady: check failed (\(error)); re-binding connection config and re-checking (attempt \(attempt + 1)/\(maxAttempts))")
         await bindConnectionConfig()
-        
-        let retryResult = await minimuxer.core.isReady(withNetworkCheck: false)
-        if case .failure(let retryError) = retryResult
-        {
-            debugLog("[SideStore] isMinimuxerReady: still failing after re-bind (\(retryError))")
-        }
-        return retryResult
+        if Task.isCancelled { break }
+        try? await Task.sleep(nanoseconds: retryDelayNanoseconds)
+        result = await minimuxer.core.isReady(withNetworkCheck: false)
+        attempt += 1
     }
-    
+    if case .failure(let error) = result {
+        debugLog("[SideStore] isMinimuxerReady: still failing after \(attempt) attempt(s) (\(error))")
+    }
     return result
+}
+
+/// Polls until the minimuxer has finished starting instead of failing
+/// immediately when a refresh races the boot sequence on a cold launch.
+/// The minimuxer's internal `.started` state is not exposed on the
+/// facade, so a `.notStarted` / `.pairingNotLoaded` verdict from
+/// `isReady` is the observable proxy for "still starting". Any other
+/// verdict (success, or a different failure) means the minimuxer has
+/// started, and the normal readiness check decides from there.
+/// Bounded: never waits longer than `timeout`.
+private func waitForMinimuxerStarted(timeout: TimeInterval = 10) async {
+    let deadline = Date().addingTimeInterval(max(0, timeout))
+    while Date() < deadline {
+        if Task.isCancelled { return }
+        let result = await minimuxer.core.isReady(withNetworkCheck: false)
+        if case .failure(let error) = result {
+            switch error {
+            case .notStarted, .pairingNotLoaded:
+                // If boot has already settled, the minimuxer is never
+                // going to start in this launch (e.g. no pairing file):
+                // stop polling and let the readiness check fail fast
+                // with the real error instead of burning the timeout.
+                if AppBootManager.isBootCompleted { return }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                continue
+            default:
+                return
+            }
+        }
+        return
+    }
+    debugLog("[SideStore] waitForMinimuxerStarted timed out after \(timeout)s; proceeding — the readiness check below will fail fast if minimuxer is really not ready.")
 }
 
 public func ensureMinimuxerReady() async throws {
@@ -257,7 +292,18 @@ public func ensureMinimuxerReady() async throws {
             reason: "WireGuard VPN is not supported with Cellular Refresh because iOS pauses the WireGuard tunnel when cellular data is toggled off."
         )
     }
-    if !CellularRefreshManager.shared.isEnabled {
+    // The refresh can race the detached boot sequence on a cold launch:
+    // wait for the minimuxer to finish starting instead of failing
+    // immediately with .notStarted.
+    await waitForMinimuxerStarted(timeout: 10)
+    if CellularRefreshManager.shared.isEnabled {
+        // Cellular mode used to skip the readiness check entirely.
+        // Do at least a loopback-only wait: the loopback must be
+        // reachable before the pipeline installs anything over it.
+        guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 10) else {
+            throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+        }
+    } else {
         try await withRemotePairingRetry {
             if case .failure(let error) = await isMinimuxerReady() {
                 throw error.asOperationError

@@ -54,6 +54,17 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         
         do {
             await CellularRefreshManager.shared.turnOffDataIfNeeded()
+            // Fail fast if the loopback dropped after the data toggle
+            // (e.g. Loon disconnected mid-run): installing profiles over
+            // a dead loopback fails halfway with InvalidVPN after data
+            // has already been toggled. Loopback-only probe, no network
+            // check. The 10s window gives the loopback time to come back
+            // after the toggle; on failure the catch below restores
+            // cellular data at once instead of installing over a dead
+            // loopback. Same guard (and same error) as the batch path.
+            guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 10.0) else {
+                throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+            }
             for p in profiles {
                 try await installProvisioningProfiles(p.value.data)
             }

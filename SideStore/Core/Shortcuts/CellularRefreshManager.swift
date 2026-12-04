@@ -71,7 +71,9 @@ public final class CellularRefreshManager: @unchecked Sendable {
     /// Loopback-only readiness probe (no network check): is the minimuxer
     /// endpoint reachable over the loopback right now? Used to fail fast
     /// before installing profiles when Loon / the loopback has dropped.
-    public func isLoopbackReady(timeout: TimeInterval = 2.0) async -> Bool {
+    /// Default wait is 10s: the first loopback response can be slow
+    /// under cellular, and a 2s window failed honest loopbacks.
+    public func isLoopbackReady(timeout: TimeInterval = 10.0) async -> Bool {
         return await waitForMinimuxerReady(timeout: timeout)
     }
 
@@ -289,7 +291,10 @@ public final class CellularRefreshManager: @unchecked Sendable {
             }
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
-        debugLog("[CellularRefreshManager] Timed out waiting for minimuxer to become ready.")
+        // Log-only diagnostic for the data-toggle question (F8): whether
+        // a utun interface is still present when the loopback never came
+        // back. This only logs; it never changes toggle behaviour.
+        debugLog("[CellularRefreshManager] Timed out waiting for minimuxer to become ready (utun present: \(minimuxer.network.isUTunAvailable)).")
         return false
     }
 
@@ -341,7 +346,18 @@ public final class CellularRefreshManager: @unchecked Sendable {
                 persistedDataTurnedOff = true
                 let effectiveBaseDelay = turnOffDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOffDataBaseDelay
                 await sleep(baseDelay: effectiveBaseDelay, addOnDelay: addOnDelay)
-                _ = await waitForMinimuxerReady(timeout: 2.0)
+                // The data toggle can drop the loopback (a VPN-type
+                // loopback whose tunnel follows the underlying network):
+                // wait longer than before for the endpoint to come back,
+                // and do NOT report success if it never does — the
+                // caller then fails fast with a clear error instead of
+                // installing over a dead loopback. (The data-off flags
+                // above stay set, so the caller's cleanup still restores
+                // data.)
+                guard await waitForMinimuxerReady(timeout: 10.0) else {
+                    debugLog("[CellularRefreshManager] Loopback did not become ready within 10s after turning cellular data off; reporting failure so the caller aborts instead of installing.")
+                    return false
+                }
                 return true
 
             case .cancelled:
@@ -369,7 +385,12 @@ public final class CellularRefreshManager: @unchecked Sendable {
             persistedDataTurnedOff = true
             let effectiveBaseDelay = turnOffDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOffDataBaseDelay
             await sleep(baseDelay: effectiveBaseDelay, addOnDelay: addOnDelay)
-            _ = await waitForMinimuxerReady(timeout: 2.0)
+            // See the workflow-confirmed branch above: do not report
+            // success if the loopback never came back after the toggle.
+            guard await waitForMinimuxerReady(timeout: 10.0) else {
+                debugLog("[CellularRefreshManager] Loopback did not become ready within 10s after turning cellular data off; reporting failure so the caller aborts instead of installing.")
+                return false
+            }
         }
         return success
     }

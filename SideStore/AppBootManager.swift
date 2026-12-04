@@ -10,10 +10,53 @@ import Foundation
 import UIKit
 import Minimuxer
 
-public final class AppBootManager {
+public final class AppBootManager: NSObject {
     public static let shared = AppBootManager()
     
     private let lock = NSLock()
+    
+    /// True once the boot sequence has settled — minimuxer start
+    /// attempted, JIT check done — whether it succeeded or failed.
+    /// "Settled" means boot was attempted, not that the minimuxer is
+    /// perfect; callers still check readiness afterwards. Cleared when
+    /// a new boot sequence starts so a waiter never reads a stale
+    /// "completed" from a previous boot.
+    private var cachedBootCompleted = false
+    private var bootCompleted: Bool {
+        get { lock.withLock { cachedBootCompleted } }
+        set { lock.withLock { cachedBootCompleted = newValue } }
+    }
+    
+    /// Objective-C-visible read of the boot-settled flag, so the
+    /// LiveContainer guest host can poll it (e.g. via the generated
+    /// Swift header or `NSClassFromString(@"AppBootManager")` +
+    /// `AppBootManager.isBootCompleted`). Swift callers use this same
+    /// static property: `AppBootManager.isBootCompleted`.
+    @objc public static var isBootCompleted: Bool {
+        shared.bootCompleted
+    }
+    
+    /// Waits until the boot sequence has settled (see
+    /// `isBootCompleted`), up to `timeout` seconds. Returns true if
+    /// boot settled in time, false on timeout. Safe to call before
+    /// boot finishes, after it finishes, and concurrently from any
+    /// task: the flag is lock-guarded and this only polls it, so a
+    /// timeout can never leak a continuation or hang the caller. A
+    /// false result means "unknown, not failed" — callers should
+    /// proceed and let the downstream readiness checks fail fast with
+    /// a real error if the minimuxer really is not ready.
+    public nonisolated func waitUntilReady(timeout: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(max(0, timeout))
+        while !AppBootManager.isBootCompleted {
+            if Task.isCancelled { return false }
+            if Date() >= deadline {
+                debugLog("[AppBootManager] waitUntilReady timed out after \(timeout)s; boot has not settled yet.")
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return true
+    }
     
     private var cachedNeedsPairingPrompt = false
     public var needsPairingPrompt: Bool {
@@ -27,7 +70,9 @@ public final class AppBootManager {
         set { lock.withLock { cachedNeedsSideJITPrompt = newValue } }
     }
     
-    private init() {}
+    private override init() {
+        super.init()
+    }
     
 
     public nonisolated func startMinimuxer(pairingFile: String) async throws {
@@ -106,7 +151,15 @@ public final class AppBootManager {
     
     public nonisolated func performBootSequence() async {
         debugLog("[AppBootManager] performBootSequence() entered")
-        defer { debugLog("[AppBootManager] performBootSequence() exited") }
+        // A new boot sequence is starting: clear the settled flag so a
+        // waiter never reads a stale "completed" from a previous boot.
+        self.bootCompleted = false
+        defer {
+            // Boot attempted and settled (success or failure — the
+            // minimuxer errors are caught inside, so this always runs).
+            self.bootCompleted = true
+            debugLog("[AppBootManager] performBootSequence() exited")
+        }
 
         // If a previous run died with cellular data off, restore it once.
         // Fire-and-forget: must not block boot, and no-ops when nothing
