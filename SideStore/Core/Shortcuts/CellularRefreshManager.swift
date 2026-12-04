@@ -8,6 +8,7 @@
 
 import Foundation
 import UIKit
+import Darwin
 import Minimuxer
 
 public final class CellularRefreshManager: @unchecked Sendable {
@@ -106,7 +107,50 @@ public final class CellularRefreshManager: @unchecked Sendable {
 
     public var isCellularMode: Bool {
         guard isSupported && isEnabled else { return false }
-        return !minimuxer.network.isWifiSatisfied
+        // A running cellular workflow session means the shortcut already
+        // decided this is a cellular run (it branches on the Wi-Fi name,
+        // which is stable under a VPN). Trust that decision over
+        // NWPathMonitor, whose isWifiSatisfied flips when a VPN tunnel
+        // takes over the network path. CellularWorkflowCoordinator is
+        // iOS 17+ only, so the session check needs the availability guard
+        // (on older iOS no session can exist).
+        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession { return true }
+        return !isWifiActuallyConnected
+    }
+
+    /// Wi-Fi is genuinely connected only when BOTH the network path reports
+    /// Wi-Fi AND the Wi-Fi interface (en0) holds a real IPv4 address.
+    /// NWPathMonitor alone can report Wi-Fi as satisfied while the phone
+    /// is on cellular (the VPN takes over the path), so the interface
+    /// address is the second opinion that rules out that false positive.
+    /// This is what the in-app manual refresh (no workflow session) relies on.
+    private var isWifiActuallyConnected: Bool {
+        guard minimuxer.network.isWifiSatisfied else { return false }
+        return wifiInterfaceHasIPv4Address()
+    }
+
+    /// Whether en0 (Wi-Fi) currently holds a usable, non-link-local IPv4
+    /// address. Public BSD API (getifaddrs); no entitlement, no private API.
+    /// A link-local (169.254.x.x) or 0.0.0.0 address means no DHCP lease
+    /// yet, so Wi-Fi is not actually usable.
+    private func wifiInterfaceHasIPv4Address() -> Bool {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return false }
+        defer { freeifaddrs(ifaddr) }
+
+        for ptr in sequence(first: firstAddr, next: { $0.pointee.ifa_next }) {
+            guard String(cString: ptr.pointee.ifa_name) == "en0" else { continue }
+            let flags = Int32(ptr.pointee.ifa_flags)
+            guard (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING) else { continue }
+            guard (flags & IFF_LOOPBACK) == 0 else { continue }
+            guard let addr = ptr.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(addr, socklen_t(addr.pointee.sa_len), &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(cString: hostname)
+            if ip.hasPrefix("169.254.") || ip == "0.0.0.0" { continue }
+            return true
+        }
+        return false
     }
 
     public func setEnabled(_ enabled: Bool) {
@@ -262,10 +306,25 @@ public final class CellularRefreshManager: @unchecked Sendable {
             return false
         }
 
-        // If Wi-Fi is active, skip running cellular toggle shortcuts
-        guard !minimuxer.network.isWifiSatisfied else {
-            debugLog("[CellularRefreshManager] Wi-Fi is active, skipping turnOff shortcut.")
-            return false
+        // If Wi-Fi is genuinely active, skip running cellular toggle shortcuts.
+        // A running workflow session means the shortcut already decided this
+        // is a cellular run, so the Wi-Fi check is skipped; otherwise Wi-Fi
+        // is only trusted when the path reports Wi-Fi AND en0 holds a real
+        // IPv4 address (isWifiActuallyConnected), because NWPathMonitor alone
+        // flips under a VPN tunnel. CellularWorkflowCoordinator is iOS 17+
+        // only, so the session check needs the availability guard (on older
+        // iOS no session can exist).
+        let hasActiveSession: Bool
+        if #available(iOS 17.0, tvOS 17.0, *) {
+            hasActiveSession = CellularWorkflowCoordinator.shared.hasActiveSession
+        } else {
+            hasActiveSession = false
+        }
+        if !hasActiveSession {
+            guard !isWifiActuallyConnected else {
+                debugLog("[CellularRefreshManager] Wi-Fi is active, skipping turnOff shortcut.")
+                return false
+            }
         }
 
         // 工作流模式（阶段 2）：有进行中的工作流会话时，不打开链接喊
