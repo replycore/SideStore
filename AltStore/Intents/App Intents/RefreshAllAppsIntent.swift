@@ -222,8 +222,51 @@ private extension RefreshAllAppsIntent
     {
         try await DatabaseManager.shared.start()
         
-        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        let installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+        let installedApps: [InstalledApp]
+        if Source.isCombinedBuild
+        {
+            // 二合一口径（一码归一码：独立版走下面 else 原逻辑，一行不变）。
+            // 取名单必须用常驻的 viewContext：原写法用一次性
+            // newBackgroundContext 取名单，临时上下文失活后管线再读
+            // 记录时 bundleIdentifier 读成空串，整批死在证书核对
+            // （335 真机日志实证：refresh() called for apps: [""] →
+            // Could not locate signing certificate for ''）。蜂窝工作流
+            // 路径同病已治（见 CellularWorkflowCoordinator 的
+            // startRefreshPipeline），此处照同一口径。
+            // 另按工作流路径同款过滤：编号为空的残缺记录进管线必
+            // 死，跳过并逐条留痕，不连累整批。
+            let context = DatabaseManager.shared.viewContext
+            installedApps = await context.perform {
+                let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
+                var usableApps: [InstalledApp] = []
+                usableApps.reserveCapacity(fetchedApps.count)
+                for app in fetchedApps
+                {
+                    if app.bundleIdentifier.isEmpty
+                    {
+                        debugLog("[RefreshAllAppsIntent] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                    }
+                    else
+                    {
+                        usableApps.append(app)
+                    }
+                }
+                debugLog("[RefreshAllAppsIntent] Combined-build app selection: fetched \(fetchedApps.count), usable \(usableApps.count) (\(usableApps.map { $0.bundleIdentifier }))")
+                return usableApps
+            }
+            
+            // 名单为空直接返回 0，不点火：空名单递进管线可能拿
+            // 不到回调而悬空（与工作流路径「没有可刷新的应用」同义）。
+            if installedApps.isEmpty
+            {
+                return 0
+            }
+        }
+        else
+        {
+            let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+            installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
+        }
         
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
             let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications, refreshAttemptSource: .shortcut) { (result) in
