@@ -134,6 +134,17 @@ public class DatabaseManager: @unchecked Sendable
         }
     }
 
+    /// Ann's fork: clear-all backing for the refresh attempts
+    /// page, mirroring purgeLoggedErrors above.
+    public func purgeRefreshAttempts() async throws
+    {
+        try await self.persistentContainer.performBackgroundTask { context in
+            let refreshAttempts = RefreshAttempt.all(satisfying: nil, in: context, requestProperties: [\.returnsObjectsAsFaults: true])
+            refreshAttempts.forEach { context.delete($0) }
+            try context.save()
+        }
+    }
+
     
     public func updateFeaturedSortIDs() async
     {

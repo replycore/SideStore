@@ -99,6 +99,16 @@ final class RefreshAttemptsViewController: UITableViewController
         self.tableView.backgroundColor = .systemBackground
         self.navigationItem.largeTitleDisplayMode = .always
         
+        // Ann's fork: the same clear-all button the error log
+        // has in its top-right corner. The error log's button
+        // comes from its storyboard; this page's scene predates
+        // it, so the button is created in code instead — same
+        // spot, same confirmation flow (see the private
+        // extension below). Swipe-to-delete lives in the
+        // table view extension further down.
+        let clearButton = UIBarButtonItem(image: UIImage(systemName: "trash"), style: .plain, target: self, action: #selector(RefreshAttemptsViewController.clearRefreshAttempts(_:)))
+        self.navigationItem.rightBarButtonItem = clearButton
+        
         self.tableView.dataSource = self.dataSource
         self.dataSource.contentView = self.tableView
     }
@@ -186,6 +196,43 @@ private extension RefreshAttemptsViewController
     }
 }
 
+private extension RefreshAttemptsViewController
+{
+    // Ann's fork: same clear-all flow as the error log —
+    // action-sheet confirmation, then purge, with an alert
+    // if the purge fails.
+    @IBAction func clearRefreshAttempts(_ sender: UIBarButtonItem)
+    {
+        let alertController = UIAlertController(title: NSLocalizedString("Are you sure you want to clear the refresh history?", comment: ""), message: nil, preferredStyle: .actionSheet)
+        alertController.popoverPresentationController?.barButtonItem = sender
+        alertController.addAction(.cancel)
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("Clear Refresh History", comment: ""), style: .destructive) { _ in
+            Task {
+                await self.clearRefreshAttempts()
+            }
+        })
+        self.present(alertController, animated: true)
+    }
+    
+    func clearRefreshAttempts() async
+    {
+        do
+        {
+            try await DatabaseManager.shared.purgeRefreshAttempts()
+        }
+        catch
+        {
+            let alertController = UIAlertController(
+                title: NSLocalizedString("Failed to Clear Refresh History", comment: ""),
+                message: error.localizedDescription,
+                preferredStyle: .alert
+            )
+            alertController.addAction(.ok)
+            self.present(alertController, animated: true)
+        }
+    }
+}
+
 extension RefreshAttemptsViewController
 {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String?
@@ -214,4 +261,39 @@ extension RefreshAttemptsViewController
         let detailViewController = UIHostingController(rootView: RefreshAttemptDetailView(snapshot: snapshot))
         self.navigationController?.pushViewController(detailViewController, animated: true)
     }
+    
+    // Ann's fork: swipe-to-delete a single record, mirroring
+    // the error log's implementation (same background-context
+    // delete, same full-swipe guard).
+    #if !os(tvOS)
+    override func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration?
+    {
+        let deleteAction = UIContextualAction(style: .destructive, title: NSLocalizedString("Delete", comment: "")) { _, _, completion in
+            let attempt = self.dataSource.item(at: indexPath)
+            DatabaseManager.shared.persistentContainer.performBackgroundTask { context in
+                do
+                {
+                    let attempt = context.object(with: attempt.objectID) as! RefreshAttempt
+                    context.delete(attempt)
+                    
+                    try context.save()
+                    DispatchQueue.main.async {
+                        completion(true)
+                    }
+                }
+                catch
+                {
+                    debugLog("[SideStore] Failed to delete RefreshAttempt \(attempt.objectID): \(error)")
+                    DispatchQueue.main.async {
+                        completion(false)
+                    }
+                }
+            }
+        }
+        
+        let configuration = UISwipeActionsConfiguration(actions: [deleteAction])
+        configuration.performsFirstActionWithFullSwipe = false
+        return configuration
+    }
+    #endif
 }
