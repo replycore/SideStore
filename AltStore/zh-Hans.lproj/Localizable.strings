@@ -1427,6 +1427,7 @@
 "Refresh Device Cache (/re/)" = "刷新设备缓存（/re/）";
 "Refresh your sideloaded apps to keep them from expiring." = "刷新你侧载的应用，防止它们过期。";
 "Refreshed %lld apps." = "已刷新 %lld 个应用。";
+"Refresh continues in the background." = "刷新将在后台继续进行。";
 "Refreshed Apps" = "已刷新的应用";
 "Refreshed Date" = "刷新日期";
 "Refreshing" = "正在刷新";

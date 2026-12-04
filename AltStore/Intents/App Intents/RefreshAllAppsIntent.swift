@@ -151,51 +151,106 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog
     {
+        // The refresh runs in its own task so it is not cancelled when a
+        // deadline fires; the pipeline itself is a background Operation and
+        // keeps running either way. Keeping the Task lets us read the true
+        // count when it finishes.
+        let start = ContinuousClock.now
+        let deadline27 = start + .seconds(27)
+        let returnDeadline = start + .seconds(55)
+        
+        let refreshTask = Task { () throws -> Int in
+            let refreshedCount = try await self.refreshAllApps()
+            await self.resultActor.setRefreshedCount(refreshedCount)
+            return refreshedCount
+        }
+        
         do
         {
-            // Request foreground execution at ~27 seconds to gracefully handle timeout.
-            let deadline: ContinuousClock.Instant = .now + .seconds(27)
+            // Phase 1: wait up to ~27s for the refresh to finish.
+            if try await self.waitForRefresh(refreshTask, until: deadline27)
+            {
+                let refreshedCount = await self.resultActor.refreshedCount
+                // dialog 只要 IntentDialog，接不了带 table 的 LocalizedStringResource；
+                // 沿用字面量，运行时走 Localizable.strings（已有该键中文翻译）。
+                return .result(value: refreshedCount, dialog: "Refreshed \(refreshedCount) apps.")
+            }
             
-            try await withThrowingTaskGroup(of: Void.self) { taskGroup in
-                taskGroup.addTask {
-                    let refreshedCount = try await self.refreshAllApps()
-                    await self.resultActor.setRefreshedCount(refreshedCount)
-                }
-                
-                taskGroup.addTask {
-                    try await Task.sleep(until: deadline)
-                    throw OperationError.timedOut
-                }
-                
-                do
-                {
-                    for try await _ in taskGroup.prefix(1)
-                    {
-                        // We only care about the first child task to complete.
-                        taskGroup.cancelAll()
-                        break
+            // Past 27s: arm the finished notification so the real outcome
+            // is reported even if we return before the pipeline finishes.
+            let operation = await self.operationActor.operation
+            operation?.presentsFinishedNotification = true
+            
+            // Phase 2: foreground continuation.
+            // A guest hosted inside another app can never come to the
+            // foreground on its own, so the request would suspend forever
+            // there; skip it and go straight to the bounded wait.
+            // Standalone keeps the request, but raced against 15s so a
+            // stuck request cannot hang the intent either.
+            if !Self.isLiveContainerGuest
+            {
+                _ = try? await withThrowingTaskGroup(of: Void.self) { group in
+                    group.addTask {
+                        try await self.requestToContinueInForeground()
                     }
-                }
-                catch OperationError.timedOut
-                {
-                    // We took too long to finish and return the final result,
-                    // so we'll now present a normal notification when finished.
-                    let operation = await self.operationActor.operation
-                    operation?.presentsFinishedNotification = true
-                    
-                    try await self.requestToContinueInForeground()
+                    group.addTask {
+                        try await Task.sleep(until: start + .seconds(42))
+                    }
+                    try await group.next()
+                    group.cancelAll()
                 }
             }
             
-            let refreshedCount = await self.resultActor.refreshedCount
+            // Phase 3: wait for the refresh until the ~55s bound, then
+            // return early so Shortcuts never times out. The pipeline
+            // keeps running (it holds its own background task) and the
+            // armed finished notification reports the real outcome.
+            if try await self.waitForRefresh(refreshTask, until: returnDeadline)
+            {
+                let refreshedCount = await self.resultActor.refreshedCount
+                return .result(value: refreshedCount, dialog: "Refreshed \(refreshedCount) apps.")
+            }
+            
+            let countSoFar = await self.resultActor.refreshedCount
             // dialog 只要 IntentDialog，接不了带 table 的 LocalizedStringResource；
             // 沿用字面量，运行时走 Localizable.strings（已有该键中文翻译）。
-            return .result(value: refreshedCount, dialog: "Refreshed \(refreshedCount) apps.")
+            return .result(value: countSoFar, dialog: "Refresh continues in the background.")
         }
         catch
         {
             let intentError = IntentError(error)
             throw intentError
+        }
+    }
+    
+    /// True when this intent runs inside a guest app hosted by another
+    /// app (LiveProcess). The host sets LC_HOME_PATH for the guest
+    /// process; a standalone app does not have it.
+    private static var isLiveContainerGuest: Bool {
+        ProcessInfo.processInfo.environment["LC_HOME_PATH"] != nil
+    }
+    
+    /// Waits for the refresh task until the deadline. Returns true if the
+    /// refresh finished (its error, if any, propagates), false if the
+    /// deadline hit first. The refresh task itself is not cancelled on a
+    /// deadline hit, so it keeps running.
+    private func waitForRefresh(_ refreshTask: Task<Int, Error>, until deadline: ContinuousClock.Instant) async throws -> Bool
+    {
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                _ = try await refreshTask.value
+                return true
+            }
+            group.addTask {
+                try await Task.sleep(until: deadline)
+                return false
+            }
+            for try await finished in group.prefix(1)
+            {
+                group.cancelAll()
+                return finished
+            }
+            return false
         }
     }
 }

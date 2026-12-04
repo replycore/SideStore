@@ -340,6 +340,23 @@
           }
         }
       }
+    },
+    "Refresh continues in the background.": {
+      "comment": "RefreshAllAppsIntent early-return dialog",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh continues in the background."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新将在后台继续进行。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
