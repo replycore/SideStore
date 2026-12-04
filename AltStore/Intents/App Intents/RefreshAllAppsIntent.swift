@@ -85,6 +85,86 @@ struct InstallIPAIntent: AppIntent, ProgressReportingIntent
 }
 
 
+// MARK: - LC 宿主语境转发（二合一甲-2 续）
+//
+// 与工作流四口的护栏（CellularWorkflowHostForwarding）同款：甲-2 起
+// LC 宿主进程会预装本框架，本真口在宿主进程里也可查，投递可能直接
+// 落到这里——宿主里 SS 没在岗，绝不能本地跑 backgroundRefresh（数据
+// 库、容器语境都不对）。改走 LC 侧转发桥（SideStoreSupport 的
+// LCCellularWorkflowHostForwarder，与工作流护栏共用同一个桥类、动态
+// 查找；独立版里没有这个类，判定在此之前已恒为非宿主语境，根本走
+// 不到这里）把调用送进 LiveProcess 里的 SS guest、由 guest 跑本真
+// 口，guest 的返回值（成功刷新的应用数）原样带回。
+
+@available(iOS 17.0, tvOS 17.0, *)
+enum RefreshAllHostForwarding
+{
+    enum ForwardError: LocalizedError
+    {
+        /// 转发桥不在（理论上只会发生在二合一包损坏时）。
+        case bridgeUnavailable
+        /// 转发超时（guest 拉起上限 300 秒、整批刷新以分钟计，这里
+        /// 给 900 秒，远在 LC 侧看门狗 1500 秒之内）。
+        case timedOut
+        /// 转发路返回的错误原文。
+        case failed(String)
+
+        var errorDescription: String? {
+            switch self
+            {
+            case .bridgeUnavailable: return "LiveContainer 的刷新转发桥不可用。"
+            case .timedOut: return "刷新所有应用转发超时。"
+            case .failed(let message): return message
+            }
+        }
+    }
+
+    /// 把一次真口调用转发给 SS guest 执行，返回 guest 真口的返回值。
+    /// 桥的形状与工作流护栏相同：「启动拿号 + 轮询取结果」，跨二进
+    /// 制只传普通对象，不传 block 与 Swift 类型。
+    static func forward() async throws -> Int
+    {
+        guard let forwarderClass = NSClassFromString("LCCellularWorkflowHostForwarder") as? NSObject.Type else
+        {
+            throw ForwardError.bridgeUnavailable
+        }
+
+        let startSelector = NSSelectorFromString("startRefreshAllForward")
+        guard forwarderClass.responds(to: startSelector),
+              let unmanagedCallID = forwarderClass.perform(startSelector),
+              let callID = unmanagedCallID.takeRetainedValue() as? String else
+        {
+            throw ForwardError.bridgeUnavailable
+        }
+
+        let pollSelector = NSSelectorFromString("refreshAllForwardResultForCallID:")
+        let deadline = Date().addingTimeInterval(900)
+        while Date() < deadline
+        {
+            try await Task.sleep(nanoseconds: 250_000_000)
+
+            guard let unmanagedResult = forwarderClass.perform(pollSelector, with: callID as NSString) else
+            {
+                continue
+            }
+            guard let dictionary = unmanagedResult.takeRetainedValue() as? NSDictionary else
+            {
+                throw ForwardError.failed("LiveContainer 的刷新转发桥返回了无法识别的结果。")
+            }
+            if let error = dictionary["error"] as? String
+            {
+                throw ForwardError.failed(error)
+            }
+            guard let refreshedCount = dictionary["refreshedCount"] as? NSNumber else
+            {
+                throw ForwardError.failed("LiveContainer 的刷新转发桥没有带回刷新成功数。")
+            }
+            return refreshedCount.intValue
+        }
+        throw ForwardError.timedOut
+    }
+}
+
 @available(iOS 17.0, tvOS 17.0, *)
 extension RefreshAllAppsIntent
 {
@@ -150,6 +230,24 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog
     {
+        // 宿主语境护栏（二合一甲-2 续）：在 LC 宿主进程里被投递时，
+        // 转发给 SS guest 的本真口执行，返回值（成功数）与对话框
+        // 与本地执行一字不差；失败按本文件既有口径包成 IntentError
+        // 抛出，让快捷指令显示设计好的中文说明。SS 在岗（独立版、
+        // 接管、客人）时判定为假，下面原逻辑一行不变。
+        if CellularWorkflowHostForwarding.isLiveContainerHostContext
+        {
+            do
+            {
+                let refreshedCount = try await RefreshAllHostForwarding.forward()
+                return .result(value: refreshedCount, dialog: "已刷新 \(refreshedCount) 个应用。")
+            }
+            catch
+            {
+                throw IntentError(error)
+            }
+        }
+
         do
         {
             // Request foreground execution at ~27 seconds to gracefully handle timeout.
