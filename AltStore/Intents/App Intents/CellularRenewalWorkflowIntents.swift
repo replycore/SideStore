@@ -185,16 +185,16 @@ enum CellularWorkflowHostForwarding
     static var isLiveContainerHostContext: Bool
     {
         let selector = NSSelectorFromString("isSideStore")
-        guard NSUserDefaults.responds(to: selector) else
+        guard UserDefaults.responds(to: selector) else
         {
             // 类目不存在 = 独立版（或任何没有 LC 的环境）：不是宿主语境。
             return false
         }
 
         typealias IsSideStoreIMP = @convention(c) (AnyObject, Selector) -> Bool
-        let implementation = NSUserDefaults.method(for: selector)
+        let implementation = UserDefaults.method(for: selector)
         let isSideStore = unsafeBitCast(implementation, to: IsSideStoreIMP.self)
-        return !isSideStore(NSUserDefaults.self, selector)
+        return !isSideStore(UserDefaults.self, selector)
     }
 
     /// 把一次真口调用转发给 SS guest 执行，返回 guest 的纸条字段。
