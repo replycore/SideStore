@@ -158,11 +158,21 @@ public extension RefreshAttempt
         case cellularWorkflow
         
         public var displayName: String {
+            // Ann's naming rule (2026-12-05): in-app refreshes
+            // write no records by design (you are right there
+            // watching the result), so every record on the page
+            // comes from an outside-the-app run — the venue
+            // suffix is uniformly 后台, and this segment only
+            // distinguishes the network. (The stored
+            // cellularInApp case is historical naming: it means
+            // "the cellular machinery was engaged", judged from
+            // network state by the background operation, whose
+            // runs are all outside-the-app too.)
             switch self
             {
-            case .wifi: return "Wi-Fi 续签"
-            case .cellularInApp: return "蜂窝续签（应用内）"
-            case .cellularWorkflow: return "蜂窝续签（工作流）"
+            case .wifi: return "Wi-Fi 续签（后台）"
+            case .cellularInApp: return "蜂窝续签（后台）"
+            case .cellularWorkflow: return "蜂窝续签（后台）"
             }
         }
     }
