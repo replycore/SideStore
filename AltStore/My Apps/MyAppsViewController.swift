@@ -60,19 +60,17 @@ class MyAppsViewController: UICollectionViewController
     private var previousInactiveAppsCount = 0
 
     // Loopback status pill (text form) shown on its own in the top
-    // bar. State strings and colours in one place — adjust the
-    // wording here.
+    // bar. The text is FIXED as "本地回环" — only the colour shows
+    // the state (green = loopback working, red = fault, grey =
+    // checking). State colours in one place — adjust them here.
     private enum LoopbackStatus {
         case checking
         case ready
         case notReady
 
         var text: String {
-            switch self {
-            case .checking: return "检测中…"
-            case .ready: return "回环正常"
-            case .notReady: return "回环异常"
-            }
+            // Fixed text for every state; colour alone distinguishes.
+            return "本地回环"
         }
 
         var color: UIColor {
@@ -391,7 +389,9 @@ class MyAppsViewController: UICollectionViewController
             guard self.navigationController?.topViewController == self else { return }
             guard let pill = self.loopbackPillView, let dot = self.loopbackPillDotView, let label = self.loopbackPillLabel else { return }
 
-            let changed = label.text != state.text
+            // The text is fixed ("本地回环"), so compare the colour
+            // to tell a real state change apart from a repeat check.
+            let changed = label.textColor != state.color
             label.text = state.text
             label.textColor = state.color
             dot.backgroundColor = state.color
