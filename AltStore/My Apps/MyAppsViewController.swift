@@ -58,8 +58,35 @@ class MyAppsViewController: UICollectionViewController
     private var isCheckingForUpdates = false
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
-    private var statusDotView: UIView?
-    
+
+    // Loopback status pill (text form) shown in the top bar next to
+    // the centred 「应用」 title. State strings and colours in one
+    // place — adjust the wording here.
+    private enum LoopbackStatus {
+        case checking
+        case ready
+        case notReady
+
+        var text: String {
+            switch self {
+            case .checking: return "检测中…"
+            case .ready: return "回环正常"
+            case .notReady: return "回环异常"
+            }
+        }
+
+        var color: UIColor {
+            switch self {
+            case .checking: return .systemGray
+            case .ready: return .systemGreen
+            case .notReady: return .systemRed
+            }
+        }
+    }
+    private var loopbackPillView: UIView?
+    private var loopbackPillDotView: UIView?
+    private var loopbackPillLabel: UILabel?
+
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
     private var pendingImportURL: URL?
@@ -103,6 +130,13 @@ class MyAppsViewController: UICollectionViewController
         // name must be set there too — setting only this controller's
         // own item left the bottom menu showing 「我的应用」.
         self.navigationController?.tabBarItem.title = "应用"
+
+        // Always show the small centred title at the top (no large
+        // title): the large title jumps between the side and the top
+        // when this page is pushed/popped, and the loopback dot used
+        // to live on the large-title view, so it vanished with it.
+        self.navigationItem.largeTitleDisplayMode = .never
+        self.setupLoopbackTitleView()
         
         #if !os(tvOS)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
@@ -162,22 +196,24 @@ class MyAppsViewController: UICollectionViewController
         
         if minimuxerStatusCheckTask == nil {
             minimuxerStatusCheckTask = Task {
+                self.setLoopbackChecking()
                 let status = await isMinimuxerReady()
-                updateStatusDot(isReady: status.isSuccess)
+                self.updateLoopbackStatus(isReady: status.isSuccess)
                 // Listen to subsequent updates reactively. The
                 // publisher emission is only a "something changed"
                 // trigger: its verdict is Wi-Fi-gated, so on
                 // cellular it reports failure even when the
                 // loopback is fine. Never trust it — always
                 // re-check with isMinimuxerReady(), which only
-                // tests the loopback, so the dot reflects
+                // tests the loopback, so the pill reflects
                 // loopback reachability, not Wi-Fi. A real
                 // failure (no utun, no pairing, device
                 // unreachable) still shows red.
                 for await _ in minimuxerStatusPublisher.values {
                     guard !Task.isCancelled else { break }
+                    self.setLoopbackChecking()
                     let status = await isMinimuxerReady()
-                    updateStatusDot(isReady: status.isSuccess)
+                    self.updateLoopbackStatus(isReady: status.isSuccess)
                 }
             }
         }
@@ -209,13 +245,15 @@ class MyAppsViewController: UICollectionViewController
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
 
-        // Re-evaluate the environment dot when this page comes
-        // back on top (it is taken down in viewWillDisappear so
-        // it never leaks onto a pushed page's large title).
+        // Re-evaluate the loopback pill when this page comes back
+        // on top. The pill lives in this page's titleView, so the
+        // navigation bar swaps it out automatically when a page is
+        // pushed — it cannot leak onto another page.
         Task { @MainActor [weak self] in
             guard let self = self else { return }
+            self.setLoopbackChecking()
             let status = await isMinimuxerReady()
-            self.updateStatusDot(isReady: status.isSuccess)
+            self.updateLoopbackStatus(isReady: status.isSuccess)
         }
     }
     
@@ -255,111 +293,120 @@ class MyAppsViewController: UICollectionViewController
         self.performCheckForUpdates()
     }
     
-    override func viewWillDisappear(_ animated: Bool)
+    // MARK: - Loopback status pill (text form)
+
+    /// Builds the centred titleView: the 「应用」 title plus the
+    /// loopback status pill next to it. The titleView belongs to
+    /// this page's navigationItem, so the navigation bar swaps it
+    /// out automatically when a page is pushed — the pill can never
+    /// leak onto another page. (The old dot was attached to the
+    /// large-title view, which is why it vanished when the bar
+    /// collapsed to the compact title; largeTitleDisplayMode is
+    /// .never now, so there is no large title at all.)
+    private func setupLoopbackTitleView()
     {
-        super.viewWillDisappear(animated)
+        let titleLabel = UILabel()
+        titleLabel.text = "应用"
+        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
+        titleLabel.textColor = .label
+        titleLabel.textAlignment = .center
 
-        // Take the environment dot down with this page so it never
-        // lingers on a pushed page's large title (e.g. Refresh
-        // History). It is re-evaluated in viewIsAppearing when
-        // this page comes back on top.
-        self.statusDotView?.removeFromSuperview()
-    }
-    
-    private func findView(in view: UIView, where predicate: (UIView) -> Bool) -> UIView? {
-        if predicate(view) {
-            return view
-        }
-        for subview in view.subviews {
-            if let found = findView(in: subview, where: predicate) {
-                return found
-            }
-        }
-        return nil
+        let pill = UIView()
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.layer.cornerRadius = 12
+        pill.backgroundColor = LoopbackStatus.checking.color.withAlphaComponent(0.14)
+
+        let dot = UIView()
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        dot.layer.cornerRadius = 3
+        dot.backgroundColor = LoopbackStatus.checking.color
+
+        let pillLabel = UILabel()
+        pillLabel.text = LoopbackStatus.checking.text
+        pillLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        pillLabel.textColor = LoopbackStatus.checking.color
+        pillLabel.textAlignment = .center
+
+        let pillStack = UIStackView(arrangedSubviews: [dot, pillLabel])
+        pillStack.translatesAutoresizingMaskIntoConstraints = false
+        pillStack.axis = .horizontal
+        pillStack.spacing = 4
+        pillStack.alignment = .center
+        pill.addSubview(pillStack)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6),
+            pillStack.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 8),
+            pillStack.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -8),
+            pillStack.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
+            pillStack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4)
+        ])
+
+        // Tapping the pill re-runs the loopback check immediately.
+        pill.isUserInteractionEnabled = true
+        pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
+
+        let titleStack = UIStackView(arrangedSubviews: [titleLabel, pill])
+        titleStack.axis = .horizontal
+        titleStack.spacing = 8
+        titleStack.alignment = .center
+
+        self.loopbackPillView = pill
+        self.loopbackPillDotView = dot
+        self.loopbackPillLabel = pillLabel
+        self.navigationItem.titleView = titleStack
     }
 
-    private func updateStatusDot(isReady: Bool)
+    @objc private func loopbackPillTapped()
+    {
+        Task { [weak self] in
+            guard let self = self else { return }
+            self.setLoopbackChecking()
+            let status = await isMinimuxerReady()
+            self.updateLoopbackStatus(isReady: status.isSuccess)
+        }
+    }
+
+    private func setLoopbackChecking()
+    {
+        self.setLoopbackPill(.checking)
+    }
+
+    private func updateLoopbackStatus(isReady: Bool)
+    {
+        self.setLoopbackPill(isReady ? .ready : .notReady)
+    }
+
+    private func setLoopbackPill(_ state: LoopbackStatus)
     {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            
-            guard let navigationBar = self.navigationController?.navigationBar else { return }
-            
-            // The dot belongs to the Apps tab only. It is attached
-            // to the shared navigation bar's large-title view, so
-            // without this guard it leaks onto pushed pages (e.g.
-            // Refresh History) and hugs the wrong title. When this
-            // page is not on top, take the dot down instead of
-            // managing it.
-            guard self.navigationController?.topViewController == self else {
-                self.statusDotView?.removeFromSuperview()
-                return
-            }
-            
-            guard let largeTitleView = self.findView(in: navigationBar, where: { NSStringFromClass(type(of: $0)).contains("LargeTitle") }) else {
-                return
-            }
-            
-            let targetColor: UIColor = isReady ? .systemGreen : .systemRed
-            
-            let updateColorClosure: () -> Void = { [weak self] in
-                guard let self = self, let existingDot = self.statusDotView else { return }
-                
-                if existingDot.backgroundColor != targetColor {
-                    UIView.animate(withDuration: 0.25, delay: 0.0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-                        existingDot.backgroundColor = targetColor
-                        existingDot.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
-                    } completion: { _ in
-                        UIView.animate(withDuration: 0.15, delay: 0.0, options: .curveEaseInOut) {
-                            existingDot.transform = .identity
-                        }
-                    }
+
+            // The pill belongs to the Apps tab only. It lives in
+            // this page's titleView, so it is only visible when
+            // this page is on top; skip the update otherwise and
+            // let viewIsAppearing re-evaluate on return.
+            guard self.navigationController?.topViewController == self else { return }
+            guard let pill = self.loopbackPillView, let dot = self.loopbackPillDotView, let label = self.loopbackPillLabel else { return }
+
+            let changed = label.text != state.text
+            label.text = state.text
+            label.textColor = state.color
+            dot.backgroundColor = state.color
+            pill.backgroundColor = state.color.withAlphaComponent(0.14)
+
+            // Pop on a real state change so a flip is noticeable.
+            guard changed else { return }
+            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                pill.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+            } completion: { _ in
+                UIView.animate(withDuration: 0.15, delay: 0.0, options: .curveEaseInOut) {
+                    pill.transform = .identity
                 }
             }
-            
-            // If the dot is already created and attached to largeTitleView, just update color O(1)
-            if let existingDot = self.statusDotView, existingDot.superview == largeTitleView {
-                updateColorClosure()
-                return
-            }
-            
-            self.statusDotView?.removeFromSuperview()
-            
-            // Measure the title actually on screen (「应用」 in
-            // Ann's fork) so the status dot hugs the text.
-            let titleText = self.navigationItem.title ?? ""
-            let font = UIFont.systemFont(ofSize: 34, weight: .bold)
-            let textWidth = titleText.size(withAttributes: [.font: font]).width
-            let leftMargin: CGFloat = 20
-            
-            let dot = UIView()
-            dot.translatesAutoresizingMaskIntoConstraints = false
-            dot.layer.cornerRadius = 3.5
-            dot.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-            dot.alpha = 0.0
-            largeTitleView.addSubview(dot)
-            self.statusDotView = dot
-            
-            NSLayoutConstraint.activate([
-                dot.leadingAnchor.constraint(equalTo: largeTitleView.leadingAnchor, constant: leftMargin + textWidth - 2),
-                dot.bottomAnchor.constraint(equalTo: largeTitleView.bottomAnchor, constant: -32),
-                dot.widthAnchor.constraint(equalToConstant: 7),
-                dot.heightAnchor.constraint(equalToConstant: 7)
-            ])
-            
-            let animateEntranceClosure: () -> Void = {
-                dot.backgroundColor = targetColor
-                UIView.animate(withDuration: 0.35, delay: 0.1, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.8, options: [], animations: {
-                    dot.transform = .identity
-                    dot.alpha = 1.0
-                }, completion: nil)
-            }
-            
-            animateEntranceClosure()
-            return
         }
     }
-    
+
     override func prepare(for segue: UIStoryboardSegue, sender: Any?)
     {
         guard let identifier = segue.identifier else { return }
