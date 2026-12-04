@@ -32,14 +32,6 @@ public struct ShortcutsProvider: AppShortcutsProvider
                     shortTitle: "Install IPA",
                     systemImageName: "square.and.arrow.down")
 
-        AppShortcut(intent: RequiresCellularRenewalWorkflowIntent(),
-                    phrases: [
-                        "用 \(.applicationName) 检查续签网络",
-                        "Check renewal network with \(.applicationName)",
-                    ],
-                    shortTitle: "Check Renewal Network",
-                    systemImageName: "network")
-
         AppShortcut(intent: BeginCellularRenewalWorkflowIntent(),
                     phrases: [
                         "用 \(.applicationName) 开始蜂窝续签",

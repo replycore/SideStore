@@ -3,12 +3,12 @@
 //  AltStore
 //
 //  蜂窝续签工作流接口：让快捷指令当工头，SideStore 只递纸条汇报。
-//  形状照 SideKite 的四个工作流接口（查网络 / 开始 / 下一步 / 结束）。
+//  形状照 SideKite 的三个工作流接口（开始 / 下一步 / 结束）。
 //
 //  阶段 2 已接真管线：会话与状态机由 CellularWorkflowCoordinator 驱动
 //  （会话落盘、Begin 点火真续签、管线在开关点挂起等确认）。
-//  四个 intent 的签名、系统名与显示名与阶段 1 完全一致，
-//  Ann 已搭好的快捷指令继续可用。
+//  三个 intent 的签名、系统名与显示名与阶段 1 完全一致，
+//  已搭好的快捷指令继续可用。
 //
 
 import AppIntents
@@ -68,7 +68,7 @@ struct CellularRenewalWorkflowStepQuery: EntityQuery
 // MARK: - 与 LC 转发的交接（共享容器里的两张小条子）
 //
 // 二合一形态下，快捷指令点的是 LC 名下的代理口，LC 再经 XPC 让
-// LiveProcess 里的 SS guest 跑这四个真口。私有 Link 框架触发 intent
+// LiveProcess 里的 SS guest 跑这三个真口。私有 Link 框架触发 intent
 // 时带不了参数（parameters 写死为空）、也带不回结构化结果，所以
 // 入场券和纸条改走共享容器（与会话存档同一个 altstoreSharedDirectory）：
 //
@@ -129,27 +129,7 @@ enum CellularWorkflowHandoff
     }
 }
 
-// MARK: - 四个汇报口
-
-@available(iOS 17.0, tvOS 17.0, *)
-struct RequiresCellularRenewalWorkflowIntent: AppIntent
-{
-    static var title: LocalizedStringResource = LocalizedStringResource("Check Renewal Network", table: "AppIntents")
-    static var description = IntentDescription(LocalizedStringResource("Check whether cellular renewal is needed: returns true when cellular renewal is enabled and there is currently no Wi-Fi.", table: "AppIntents"))
-    static var openAppWhenRun = false
-
-    init() {}
-
-    func perform() async throws -> some IntentResult & ReturnsValue<Bool>
-    {
-        // 沿用现成判断：isCellularMode = 已支持 && 已启用 && 没有 Wi-Fi。
-        let pending = CellularWorkflowHandoff.takePendingRequest()
-        let requires = CellularRefreshManager.shared.isCellularMode
-        debugLog("[CellularWorkflow] Requires: \(requires)")
-        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "requires", continuation: "", cellularEnabled: false, finished: false, boolValue: requires))
-        return .result(value: requires)
-    }
-}
+// MARK: - 三个汇报口
 
 @available(iOS 17.0, tvOS 17.0, *)
 struct BeginCellularRenewalWorkflowIntent: AppIntent

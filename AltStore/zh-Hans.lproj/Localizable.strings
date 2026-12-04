@@ -380,9 +380,7 @@
 "Changing Anisette config will invalidate your current provisioned Anisette data and you will be signed out.\n\nThis action will require a restart, do you want to proceed?" = "更改 Anisette 配置会使当前设备验证数据失效，并导致账户退出登录。\n\n此操作需要重启，是否继续？";
 "Changing the EMProxy setting requires restarting SideStore. If canceled, changes will not be saved." = "更改 EMProxy 设置需要重启 SideStore；取消后不会保存更改。";
 "Changing the Minimuxer backend requires restarting SideStore. If canceled, changes will not be saved." = "更改 Minimuxer 后端需要重启 SideStore；取消后不会保存更改。";
-"Check Renewal Network" = "检查续签网络";
 "Check Version Info (/ver/)" = "查看版本信息（/ver/）";
-"Check whether cellular renewal is needed: returns true when cellular renewal is enabled and there is currently no Wi-Fi." = "检查当前是否需要走蜂窝续签：蜂窝续签已启用且当前没有 Wi-Fi 时返回真。";
 "Checking Connection…" = "正在检查连接…";
 "Checksum (SHA-256) Check" = "校验和（SHA-256）验证";
 "Choose Another File" = "选择其他文件";
