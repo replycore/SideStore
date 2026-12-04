@@ -324,6 +324,57 @@
         }
       }
     },
+    "State": {
+      "comment": "CellularRenewalWorkflowStep property title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "State"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "状态"
+          }
+        }
+      }
+    },
+    "Task ID": {
+      "comment": "CellularRenewalWorkflowStep property title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task ID"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务标识"
+          }
+        }
+      }
+    },
+    "Sequence": {
+      "comment": "CellularRenewalWorkflowStep property title",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sequence"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "序号"
+          }
+        }
+      }
+    },
     "Refreshed %lld apps.": {
       "comment": "RefreshAllAppsIntent result dialog",
       "localizations": {

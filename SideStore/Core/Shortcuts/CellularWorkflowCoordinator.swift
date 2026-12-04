@@ -15,13 +15,22 @@
 
 import Foundation
 import Minimuxer
+import Network
 import UserNotifications
 
 /// 落盘的会话状态。字段刻意保持简单类型，方便跨进程/跨版本读写。
+/// 新增字段带默认值，旧版落盘的会话仍能解码（缺失键时取默认值）。
 struct CellularWorkflowSessionState: Codable
 {
     /// 接续标识，会话的唯一 ID。
     var continuation: String
+    /// 任务标识：会话创建时生成的新 UUID，与 continuation 不同
+    /// （continuation 是实体 id 与路由键；taskId 是任务标识，
+    /// 用于日志与陈旧任务识别）。
+    var taskId: String = ""
+    /// 显式阶段名：running / dataOffRequested / dataOnRequested /
+    /// succeeded / failed / interrupted；协调员在每次状态变迁时更新。
+    var stage: String = "running"
     /// 管线当前期望的蜂窝状态：true = 应该开着，false = 应该关着。
     var desiredCellularEnabled: Bool
     /// 是否正有管线挂起、等指令侧确认已按期望设定完蜂窝。
@@ -38,6 +47,9 @@ struct CellularWorkflowSessionState: Codable
     var finished: Bool
     /// 结束时的结果摘要，如「成功 3 个，失败 1 个」或错误说明。
     var resultSummary: String?
+    /// 最近一次开关确认后的独立核对结果（见 verifyToggle）：
+    /// "verified" / "mismatch: …" / "unverified: …"；尚未核对过为 nil。
+    var lastToggleVerification: String?
     var createdAt: Date
     var updatedAt: Date
 }
@@ -63,6 +75,16 @@ private struct CellularWorkflowCompletionNotice
 {
     var title: String
     var body: String
+}
+
+/// verifyToggle 用的线程安全盒子：NWPathMonitor 的回调跑在它自己的
+/// 队列上，读取跑在调用方的 async 上下文。
+private final class LatestNetworkPathBox: @unchecked Sendable
+{
+    private let lock = NSLock()
+    private var path: NWPath?
+    func set(_ path: NWPath) { self.lock.withLock { self.path = path } }
+    func get() -> NWPath? { self.lock.withLock { self.path } }
 }
 
 @available(iOS 17.0, tvOS 17.0, *)
@@ -142,7 +164,23 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
     {
         return CellularRenewalWorkflowStep(continuation: state.continuation,
                                            cellularEnabled: state.desiredCellularEnabled,
-                                           finished: state.finished)
+                                           finished: state.finished,
+                                           state: state.stage,
+                                           taskId: state.taskId,
+                                           sequence: state.announcedSequence)
+    }
+
+    /// 没有可对账的会话时返回的「已结束」纸条：明确标为 interrupted，
+    /// taskId 为空（未知会话没有可信的任务标识），sequence 为 0。
+    /// 这就是陈旧/重复 Step 的拒绝形态——不执行开关、不推进会话。
+    private static func staleFallbackStep(continuation: String) -> CellularRenewalWorkflowStep
+    {
+        return CellularRenewalWorkflowStep(continuation: continuation,
+                                           cellularEnabled: true,
+                                           finished: true,
+                                           state: "interrupted",
+                                           taskId: "",
+                                           sequence: 0)
     }
 
     // MARK: - 对 intent 的接口
@@ -191,11 +229,12 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 }
                 else
                 {
-                    debugLog("[CellularWorkflow] Begin: previous session \(existing.continuation) was orphaned (process restarted), closing it as interrupted")
+                    debugLog("[CellularWorkflow] Begin: previous session \(existing.continuation) (taskId=\(existing.taskId)) was orphaned (process restarted), closing it as interrupted")
                     var orphaned = existing
                     orphaned.finished = true
                     orphaned.awaitingConfirmation = false
                     orphaned.desiredCellularEnabled = true
+                    orphaned.stage = "interrupted"
                     orphaned.resultSummary = "上次会话已中断（应用进程退出）"
                     orphaned.updatedAt = Date()
                     self.session = orphaned
@@ -206,6 +245,8 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             let continuation = UUID().uuidString
             let now = Date()
             let session = CellularWorkflowSessionState(continuation: continuation,
+                                                       taskId: UUID().uuidString,
+                                                       stage: "running",
                                                        desiredCellularEnabled: true,
                                                        awaitingConfirmation: false,
                                                        requestSequence: 0,
@@ -218,7 +259,7 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             self.session = session
             self.pipelineRunningInThisProcess = true
             self.persistLocked()
-            debugLog("[CellularWorkflow] Begin: created session \(continuation), starting refresh pipeline")
+            debugLog("[CellularWorkflow] Begin: created session \(continuation) (taskId=\(session.taskId)), starting refresh pipeline")
             return (self.makeStep(from: session), continuation)
         }
 
@@ -240,28 +281,77 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         // 第一步：确认上一张已宣布纸条的请求（若它还挂着）。
         // 本次调用稍后要宣布的新请求绝不能在本次里确认——
         // 工头还没按它设定过蜂窝。
-        let sessionExists: Bool = self.lock.withLock {
-            guard var session = self.snapshotLocked(),
-                  session.continuation == continuation,
-                  !session.finished else { return false }
-
-            if session.awaitingConfirmation,
-               session.requestSequence == session.announcedSequence,
-               session.confirmedSequence < session.requestSequence
-            {
-                session.confirmedSequence = session.requestSequence
-                session.awaitingConfirmation = false
-                session.updatedAt = Date()
-                self.session = session
-                self.persistLocked()
-                debugLog("[CellularWorkflow] Continue: confirmed toggle request #\(session.requestSequence) (desired=\(session.desiredCellularEnabled)) for session \(continuation)")
+        //
+        // 校验只认 continuation（快捷指令不传 taskId/sequence，
+        // 不能给 Continue 加现有快捷指令不传的 @Parameter）。
+        // continuation 对不上当前会话（未知、已结束、或已被新会话
+        // 取代）就是陈旧/重复 Step：只记日志并拒绝，不确认任何
+        // 开关、不推进会话。
+        let confirmation: (exists: Bool, confirmedDesired: Bool?, rejectionReason: String?) = self.lock.withLock {
+            guard let session = self.snapshotLocked() else {
+                return (exists: false, confirmedDesired: nil, rejectionReason: "no session on record")
             }
-            return true
+            guard session.continuation == continuation else {
+                return (exists: false, confirmedDesired: nil, rejectionReason: "continuation mismatch (current session \(session.continuation), taskId=\(session.taskId))")
+            }
+            guard !session.finished else {
+                return (exists: false, confirmedDesired: nil, rejectionReason: "session already finished (taskId=\(session.taskId), stage=\(session.stage))")
+            }
+
+            var mutableSession = session
+            if mutableSession.awaitingConfirmation,
+               mutableSession.requestSequence == mutableSession.announcedSequence
+            {
+                if mutableSession.confirmedSequence < mutableSession.requestSequence
+                {
+                    let desired = mutableSession.desiredCellularEnabled
+                    mutableSession.confirmedSequence = mutableSession.requestSequence
+                    mutableSession.awaitingConfirmation = false
+                    // 确认后管线恢复埋头干活，阶段回到 running；
+                    // 下一个开关请求登记时再切到 dataOff/dataOnRequested。
+                    mutableSession.stage = "running"
+                    mutableSession.updatedAt = Date()
+                    self.session = mutableSession
+                    self.persistLocked()
+                    debugLog("[CellularWorkflow] Continue: confirmed toggle request #\(mutableSession.requestSequence) (desired=\(desired)) for session \(continuation)")
+                    return (exists: true, confirmedDesired: desired, rejectionReason: nil)
+                }
+                else
+                {
+                    debugLog("[CellularWorkflow] Continue: duplicate confirm skipped, toggle request #\(mutableSession.requestSequence) was already confirmed (session \(continuation))")
+                }
+            }
+            return (exists: true, confirmedDesired: nil, rejectionReason: nil)
         }
 
-        guard sessionExists else {
-            debugLog("[CellularWorkflow] Continue: unknown or finished session \(continuation), reporting finished")
-            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+        guard confirmation.exists else {
+            debugLog("[CellularWorkflow] Continue: rejecting Step as stale/duplicate for continuation \(continuation): \(confirmation.rejectionReason ?? "unknown reason")")
+            return Self.staleFallbackStep(continuation: continuation)
+        }
+
+        // 工头声称已按上一张纸条设定完蜂窝：独立核对一次网络路径
+        // 是否真如期望（见 verifyToggle）。只记日志、不阻塞管线：
+        // 核对不上只告警，管线自己的回环检查会在真失败时报 InvalidVPN。
+        if let desired = confirmation.confirmedDesired
+        {
+            let outcome = await self.verifyToggle(desired: desired)
+            self.lock.withLock {
+                if var session = self.snapshotLocked(), session.continuation == continuation, !session.finished
+                {
+                    session.lastToggleVerification = outcome
+                    session.updatedAt = Date()
+                    self.session = session
+                    self.persistLocked()
+                }
+            }
+            if outcome.hasPrefix("mismatch")
+            {
+                debugLog("[CellularWorkflow] WARNING: toggle verification mismatch after confirm (desired=\(desired)) for session \(continuation): \(outcome). Pipeline continues; the pipeline's own loopback check will surface a real failure.")
+            }
+            else
+            {
+                debugLog("[CellularWorkflow] Toggle verification after confirm (desired=\(desired)) for session \(continuation): \(outcome)")
+            }
         }
 
         // 孤儿会话：管线不在本进程（进程被杀过），对账为已中断。
@@ -271,20 +361,28 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         }
         if isOrphaned
         {
-            self.lock.withLock {
+            let closed: CellularWorkflowSessionState? = self.lock.withLock {
                 if var session = self.snapshotLocked(), session.continuation == continuation, !session.finished
                 {
+                    debugLog("[CellularWorkflow] Continue: session \(continuation) (taskId=\(session.taskId)) was orphaned, closing it as interrupted")
                     session.finished = true
                     session.awaitingConfirmation = false
                     session.desiredCellularEnabled = true
+                    session.stage = "interrupted"
                     session.resultSummary = "会话已中断（应用进程退出）"
                     session.updatedAt = Date()
                     self.session = session
                     self.persistLocked()
+                    return session
                 }
+                return self.snapshotLocked()
             }
             debugLog("[CellularWorkflow] Continue: session \(continuation) was orphaned, reporting finished")
-            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+            if let closed, closed.continuation == continuation
+            {
+                return self.makeStep(from: closed)
+            }
+            return Self.staleFallbackStep(continuation: continuation)
         }
 
         // 短轮询：等新开关请求出现（宣布它）或管线结束。
@@ -306,7 +404,7 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 return current
             }
             guard let current = announced else {
-                return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+                return Self.staleFallbackStep(continuation: continuation)
             }
             if current.finished
             {
@@ -325,7 +423,7 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         // 轮询超时：管线还在干活，回当前状态，指令会再来问。
         let current: CellularWorkflowSessionState? = self.lock.withLock { self.snapshotLocked() }
         guard let current, current.continuation == continuation else {
-            return CellularRenewalWorkflowStep(continuation: continuation, cellularEnabled: true, finished: true)
+            return Self.staleFallbackStep(continuation: continuation)
         }
         debugLog("[CellularWorkflow] Continue: poll timed out for session \(continuation), returning current state (desired=\(current.desiredCellularEnabled), finished=\(current.finished))")
         return self.makeStep(from: current)
@@ -365,6 +463,9 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             session.desiredCellularEnabled = desired
             session.requestSequence += 1
             session.awaitingConfirmation = true
+            // 登记开关请求即切阶段：纸条上的 state 告诉工头正在等
+            // 哪种设定被确认。
+            session.stage = desired ? "dataOnRequested" : "dataOffRequested"
             session.updatedAt = Date()
             self.session = session
             self.persistLocked()
@@ -385,12 +486,14 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             catch
             {
                 // 被取消：撤销本次挂起登记，立即返回，不假装成功。
+                // 请求已撤下、管线走回退路径，阶段回到 running。
                 self.lock.withLock {
                     if var session = self.snapshotLocked(),
                        session.continuation == request.continuation,
                        session.requestSequence == request.sequence
                     {
                         session.awaitingConfirmation = false
+                        session.stage = "running"
                         session.updatedAt = Date()
                         self.session = session
                         self.persistLocked()
@@ -418,12 +521,14 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         }
 
         // 超时：撤下挂起标记，免得迟到的确认误放已经回退旧办法的管线。
+        // 请求已撤下，阶段回到 running。
         self.lock.withLock {
             if var session = self.snapshotLocked(),
                session.continuation == request.continuation,
                session.requestSequence == request.sequence
             {
                 session.awaitingConfirmation = false
+                session.stage = "running"
                 session.updatedAt = Date()
                 self.session = session
                 self.persistLocked()
@@ -621,11 +726,21 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             // 结束时纸条上的期望状态一律是「开着」，与指令侧
             // 「结束前无条件开蜂窝」的收尾相配合。
             session.desiredCellularEnabled = true
+            // 终态阶段：无失败且管线未整体失败为 succeeded，
+            // 否则为 failed（「没有可刷新的应用」算 succeeded）。
+            session.stage = (failed == 0 && !pipelineFailed) ? "succeeded" : "failed"
             session.resultSummary = summary
             session.updatedAt = Date()
             self.session = session
             self.persistLocked()
-            debugLog("[CellularWorkflow] Session \(continuation) finished: \(summary)")
+            if let verification = session.lastToggleVerification, verification.hasPrefix("mismatch")
+            {
+                debugLog("[CellularWorkflow] Session \(continuation) finished: \(summary) (note: toggle verification had reported a mismatch: \(verification))")
+            }
+            else
+            {
+                debugLog("[CellularWorkflow] Session \(continuation) finished: \(summary)")
+            }
             return true
         }
 
@@ -635,6 +750,66 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         {
             self.postCompletionNotification(continuation: continuation, notice: notice, succeeded: succeeded, failed: failed, pipelineFailed: pipelineFailed)
         }
+    }
+
+    // MARK: - 开关确认的独立核对
+
+    /// 工头声称已按纸条设定完蜂窝后，独立读一次实时网络路径核对
+    /// 是否真如期望。只核对、不阻塞：返回 "verified" /
+    /// "mismatch: …" / "unverified: …"，调用方只记日志。
+    ///
+    /// 可行性与限度：公开的 minimuxer 网络接口只有 isWifiSatisfied
+    /// 等布尔值，没有蜂窝路径读数，所以这里直接用系统 NWPathMonitor
+    /// 读当前路径（不碰 minimuxer 子模块）。核对口径：
+    /// - 期望关（desired=false）：路径不用蜂窝 = verified；
+    ///   还在用蜂窝 = mismatch（明确不符才告警）。
+    /// - 期望开（desired=true）：路径在用蜂窝 = verified；
+    ///   不在用蜂窝 = unverified，绝不判 mismatch——无蜂窝覆盖、
+    ///   或 Wi-Fi 正生效时路径本来就可能不用蜂窝。
+    /// 路径监视是异步更新的：等到第一次路径回调、再多等 1 秒让
+    /// 后续更新落地才下结论（总上限约 5 秒）；等不到回调就用
+    /// currentPath，仍读不到则记 unverified。核对不上绝不让管线
+    /// 无限等——管线自己的回环检查会在真失败时报 InvalidVPN。
+    private func verifyToggle(desired: Bool) async -> String
+    {
+        let monitor = NWPathMonitor()
+        let queue = DispatchQueue(label: "cellular-workflow-toggle-verify")
+        let latestBox = LatestNetworkPathBox()
+        monitor.pathUpdateHandler = { path in latestBox.set(path) }
+        monitor.start(queue: queue)
+        defer { monitor.cancel() }
+
+        // 等第一次路径回调（上限 4 秒），再多等 1 秒让后续更新落地。
+        var waited: TimeInterval = 0
+        while latestBox.get() == nil, waited < 4
+        {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            waited += 0.2
+        }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+
+        // currentPath 总有值：等不到回调也按当前路径下结论。
+        let path = latestBox.get() ?? monitor.currentPath
+        guard path.status == .satisfied else {
+            return "unverified: network path not satisfied (status \(path.status))"
+        }
+
+        let usesCellular = path.usesInterfaceType(.cellular)
+        if !desired
+        {
+            return usesCellular
+                ? "mismatch: path still uses cellular after data-off toggle"
+                : "verified: path does not use cellular"
+        }
+        if usesCellular
+        {
+            return "verified: path uses cellular"
+        }
+        if path.usesInterfaceType(.wifi)
+        {
+            return "unverified: Wi-Fi active, path may prefer Wi-Fi over cellular"
+        }
+        return "unverified: path does not use cellular (no coverage, or Wi-Fi preferred)"
     }
 
     // MARK: - 成败通知

@@ -39,15 +39,34 @@ struct CellularRenewalWorkflowStep: AppEntity
     @Property(title: LocalizedStringResource("Finished", table: "AppIntents"))
     var finished: Bool
 
+    /// 显式阶段名：running / dataOffRequested / dataOnRequested /
+    /// succeeded / failed / interrupted。协调员在每次状态变迁时更新。
+    @Property(title: LocalizedStringResource("State", table: "AppIntents"))
+    var state: String
+
+    /// 任务标识：会话创建时生成的新 UUID，与 continuation 不同
+    /// （continuation 是实体 id 与路由键；taskId 用于日志与
+    /// 陈旧任务识别）。未知会话的拒绝纸条上为空。
+    @Property(title: LocalizedStringResource("Task ID", table: "AppIntents"))
+    var taskId: String
+
+    /// 本张纸条宣布的开关请求序号（会话的 announcedSequence）。
+    /// 首张纸条为 0。快捷指令不回传它，只用于纸条与结果纸条上的可见性。
+    @Property(title: LocalizedStringResource("Sequence", table: "AppIntents"))
+    var sequence: Int
+
     var displayRepresentation: DisplayRepresentation {
         return DisplayRepresentation(title: LocalizedStringResource("Cellular Renewal Step", table: "AppIntents"))
     }
 
-    init(continuation: String, cellularEnabled: Bool, finished: Bool)
+    init(continuation: String, cellularEnabled: Bool, finished: Bool, state: String, taskId: String, sequence: Int)
     {
         self.continuation = continuation
         self.cellularEnabled = cellularEnabled
         self.finished = finished
+        self.state = state
+        self.taskId = taskId
+        self.sequence = sequence
     }
 }
 
@@ -77,7 +96,8 @@ struct CellularRenewalWorkflowStepQuery: EntityQuery
 //   intent 在 perform() 开头取走（读完即删），Continue / Finish 用它
 //   里的 continuation 覆盖 @Parameter（经 Link 触发时参数是空的）。
 // - 结果纸条 CellularWorkflowLastResult.json：intent 在 perform()
-//   结尾写下本次结果 {nonce, kind, 三个纸条字段, boolValue}，
+//   结尾写下本次结果 {nonce, kind, 纸条字段（continuation /
+//   cellularEnabled / finished / state / taskId / sequence）, boolValue}，
 //   调用方按 nonce 核对后读回组装返回值。
 //
 // 独立版 SS 被系统直接调用时没人写待执行入场券，取到 nil 就照旧用
@@ -98,6 +118,9 @@ enum CellularWorkflowHandoff
         var continuation: String
         var cellularEnabled: Bool
         var finished: Bool
+        var state: String
+        var taskId: String
+        var sequence: Int
         var boolValue: Bool
     }
 
@@ -125,7 +148,7 @@ enum CellularWorkflowHandoff
               let data = try? JSONEncoder().encode(note) else { return }
 
         try? data.write(to: url, options: [.atomic])
-        debugLog("[CellularWorkflow] Wrote result note (kind=\(note.kind), continuation=\(note.continuation), cellularEnabled=\(note.cellularEnabled), finished=\(note.finished), boolValue=\(note.boolValue))")
+        debugLog("[CellularWorkflow] Wrote result note (kind=\(note.kind), continuation=\(note.continuation), cellularEnabled=\(note.cellularEnabled), finished=\(note.finished), state=\(note.state), taskId=\(note.taskId), sequence=\(note.sequence), boolValue=\(note.boolValue))")
     }
 }
 
@@ -152,7 +175,7 @@ struct BeginCellularRenewalWorkflowIntent: AppIntent
         // 绝不在此等待管线干完。已有未结束会话时返回现有会话，不重复点火。
         let pending = CellularWorkflowHandoff.takePendingRequest()
         let step = CellularWorkflowCoordinator.shared.begin()
-        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "begin", continuation: step.continuation, cellularEnabled: step.cellularEnabled, finished: step.finished, boolValue: false))
+        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "begin", continuation: step.continuation, cellularEnabled: step.cellularEnabled, finished: step.finished, state: step.state, taskId: step.taskId, sequence: step.sequence, boolValue: false))
         return .result(value: step)
     }
 }
@@ -187,7 +210,7 @@ struct ContinueCellularRenewalWorkflowIntent: AppIntent
         let pending = CellularWorkflowHandoff.takePendingRequest()
         let effectiveContinuation = (pending?.continuation.isEmpty == false) ? pending!.continuation : self.continuation
         let step = await CellularWorkflowCoordinator.shared.continueSession(continuation: effectiveContinuation)
-        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "continue", continuation: step.continuation, cellularEnabled: step.cellularEnabled, finished: step.finished, boolValue: false))
+        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "continue", continuation: step.continuation, cellularEnabled: step.cellularEnabled, finished: step.finished, state: step.state, taskId: step.taskId, sequence: step.sequence, boolValue: false))
         return .result(value: step)
     }
 }
@@ -220,8 +243,12 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
         // continuation 的取值规则与「下一步」相同（入场券优先）。
         let pending = CellularWorkflowHandoff.takePendingRequest()
         let effectiveContinuation = (pending?.continuation.isEmpty == false) ? pending!.continuation : self.continuation
+        // Finish 没有 Step 返回值：收尾前先读当前纸条，把它的
+        // state/taskId/sequence 带进结果纸条；会话已不存在时
+        // 用拒绝纸条的默认值（interrupted / 空 / 0）。
+        let stepBeforeFinish = CellularWorkflowCoordinator.shared.step(forContinuation: effectiveContinuation)
         let finished = CellularWorkflowCoordinator.shared.finishSession(continuation: effectiveContinuation)
-        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "finish", continuation: effectiveContinuation, cellularEnabled: true, finished: finished, boolValue: finished))
+        CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "finish", continuation: effectiveContinuation, cellularEnabled: true, finished: finished, state: stepBeforeFinish?.state ?? "interrupted", taskId: stepBeforeFinish?.taskId ?? "", sequence: stepBeforeFinish?.sequence ?? 0, boolValue: finished))
         return .result(value: finished)
     }
 }

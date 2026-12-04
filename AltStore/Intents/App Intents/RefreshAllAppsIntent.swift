@@ -307,58 +307,67 @@ private extension RefreshAllAppsIntent
         let method = RefreshMethod.intentMethod(isWifiSatisfied: minimuxer.network.isWifiSatisfied)
         
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
-            let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications, method: method) { (result) in
-                do
-                {
-                    let results = try result.get()
-                    
-                    // 返回值口径：本次成功续签的应用数。
-                    // 部分成功时返回成功数而不抛错（至少一个成功就不
-                    // 抛），快捷指令能继续跑并通知已刷新的个数；只有
-                    // 全部失败时才抛第一个错误。以前是只要有一个应用
-                    // 失败就整体抛错，一个坏应用会让整批和通知都没了。
-                    var refreshedCount = 0
-                    var firstError: Error?
-
-                    for (_, result) in results
+            // backgroundRefresh 是非可选返回、会抛错：绝不能用 try?，
+            // 否则抛错变 nil、下面的 guard 直接 return，continuation
+            // 永远没人 resume，调用方挂死（此前被 55 秒早返掩盖，
+            // 表现为延迟 + 计数 0）。do/catch 把真错原样抛回。
+            let operation: BackgroundRefreshAppsOperation
+            do
+            {
+                operation = try AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications, method: method) { (result) in
+                    do
                     {
-                        switch result
-                        {
-                        case .success:
-                            refreshedCount += 1
+                        let results = try result.get()
 
-                        case .failure(let error):
-                            if firstError == nil {
-                                firstError = error
+                        // 返回值口径：本次成功续签的应用数。
+                        // 部分成功时返回成功数而不抛错（至少一个成功就不
+                        // 抛），快捷指令能继续跑并通知已刷新的个数；只有
+                        // 全部失败时才抛第一个错误。以前是只要有一个应用
+                        // 失败就整体抛错，一个坏应用会让整批和通知都没了。
+                        var refreshedCount = 0
+                        var firstError: Error?
+
+                        for (_, result) in results
+                        {
+                            switch result
+                            {
+                            case .success:
+                                refreshedCount += 1
+
+                            case .failure(let error):
+                                if firstError == nil {
+                                    firstError = error
+                                }
                             }
                         }
-                    }
 
-                    if refreshedCount == 0, let error = firstError {
-                        throw error
-                    }
+                        if refreshedCount == 0, let error = firstError {
+                            throw error
+                        }
 
-                    continuation.resume(returning: refreshedCount)
-                }
-                catch OperationError.noInstalledApps
-                {
-                    continuation.resume(returning: 0)
-                }
-                catch
-                {
-                    continuation.resume(throwing: error)
+                        continuation.resume(returning: refreshedCount)
+                    }
+                    catch OperationError.noInstalledApps
+                    {
+                        continuation.resume(returning: 0)
+                    }
+                    catch
+                    {
+                        continuation.resume(throwing: error)
+                    }
                 }
             }
-            
-            guard let operation else {
-                debugLog("[RefreshAllAppsIntent] backgroundRefresh instance is nil")
-                return 
+            catch
+            {
+                debugLog("[RefreshAllAppsIntent] backgroundRefresh threw: \(error.localizedDescription)")
+                continuation.resume(throwing: error)
+                return
             }
-            
+
             operation.ignoresServerNotFoundError = false
-            
+
             self.progress.addChild(operation.progress, withPendingUnitCount: 1)
-            
+
             Task {
                 await self.operationActor.set(operation)
             }

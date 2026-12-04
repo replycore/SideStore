@@ -1420,7 +1420,7 @@
 "Refresh %@" = "刷新 %@";
 "Refresh %@ Failed" = "刷新 %@ 失败";
 "Refresh All" = "全部刷新";
-"Refresh All Apps" = "刷新所有应用";
+"Refresh All Apps" = "续签全部应用";
 "Refresh App" = "刷新应用";
 "Refresh Apps via Widget" = "通过小组件刷新应用";
 "Refresh Attempts" = "刷新记录";
