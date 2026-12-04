@@ -59,9 +59,9 @@ class MyAppsViewController: UICollectionViewController
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
 
-    // Loopback status pill (text form) shown in the top bar next to
-    // the centred 「应用」 title. State strings and colours in one
-    // place — adjust the wording here.
+    // Loopback status pill (text form) shown on its own in the top
+    // bar. State strings and colours in one place — adjust the
+    // wording here.
     private enum LoopbackStatus {
         case checking
         case ready
@@ -197,23 +197,22 @@ class MyAppsViewController: UICollectionViewController
         if minimuxerStatusCheckTask == nil {
             minimuxerStatusCheckTask = Task {
                 self.setLoopbackChecking()
-                let status = await isMinimuxerReady()
-                self.updateLoopbackStatus(isReady: status.isSuccess)
+                let ready = await self.checkLoopbackReady()
+                self.updateLoopbackStatus(isReady: ready)
                 // Listen to subsequent updates reactively. The
                 // publisher emission is only a "something changed"
                 // trigger: its verdict is Wi-Fi-gated, so on
                 // cellular it reports failure even when the
                 // loopback is fine. Never trust it — always
-                // re-check with isMinimuxerReady(), which only
-                // tests the loopback, so the pill reflects
-                // loopback reachability, not Wi-Fi. A real
-                // failure (no utun, no pairing, device
+                // re-check the loopback directly, so the pill
+                // reflects loopback reachability, not Wi-Fi. A
+                // real failure (no utun, no pairing, device
                 // unreachable) still shows red.
                 for await _ in minimuxerStatusPublisher.values {
                     guard !Task.isCancelled else { break }
                     self.setLoopbackChecking()
-                    let status = await isMinimuxerReady()
-                    self.updateLoopbackStatus(isReady: status.isSuccess)
+                    let ready = await self.checkLoopbackReady()
+                    self.updateLoopbackStatus(isReady: ready)
                 }
             }
         }
@@ -252,8 +251,8 @@ class MyAppsViewController: UICollectionViewController
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             self.setLoopbackChecking()
-            let status = await isMinimuxerReady()
-            self.updateLoopbackStatus(isReady: status.isSuccess)
+            let ready = await self.checkLoopbackReady()
+            self.updateLoopbackStatus(isReady: ready)
         }
     }
     
@@ -295,22 +294,16 @@ class MyAppsViewController: UICollectionViewController
     
     // MARK: - Loopback status pill (text form)
 
-    /// Builds the centred titleView: the 「应用」 title plus the
-    /// loopback status pill next to it. The titleView belongs to
-    /// this page's navigationItem, so the navigation bar swaps it
-    /// out automatically when a page is pushed — the pill can never
-    /// leak onto another page. (The old dot was attached to the
-    /// large-title view, which is why it vanished when the bar
-    /// collapsed to the compact title; largeTitleDisplayMode is
-    /// .never now, so there is no large title at all.)
+    /// Builds the centred titleView: only the loopback status pill.
+    /// The titleView belongs to this page's navigationItem, so the
+    /// navigation bar swaps it out automatically when a page is
+    /// pushed — the pill can never leak onto another page. (The old
+    /// dot was attached to the large-title view, which is why it
+    /// vanished when the bar collapsed to the compact title;
+    /// largeTitleDisplayMode is .never now, so there is no large
+    /// title at all.)
     private func setupLoopbackTitleView()
     {
-        let titleLabel = UILabel()
-        titleLabel.text = "应用"
-        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        titleLabel.textColor = .label
-        titleLabel.textAlignment = .center
-
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.layer.cornerRadius = 12
@@ -346,15 +339,10 @@ class MyAppsViewController: UICollectionViewController
         pill.isUserInteractionEnabled = true
         pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
 
-        let titleStack = UIStackView(arrangedSubviews: [titleLabel, pill])
-        titleStack.axis = .horizontal
-        titleStack.spacing = 8
-        titleStack.alignment = .center
-
         self.loopbackPillView = pill
         self.loopbackPillDotView = dot
         self.loopbackPillLabel = pillLabel
-        self.navigationItem.titleView = titleStack
+        self.navigationItem.titleView = pill
     }
 
     @objc private func loopbackPillTapped()
@@ -362,9 +350,23 @@ class MyAppsViewController: UICollectionViewController
         Task { [weak self] in
             guard let self = self else { return }
             self.setLoopbackChecking()
-            let status = await isMinimuxerReady()
-            self.updateLoopbackStatus(isReady: status.isSuccess)
+            let ready = await self.checkLoopbackReady()
+            self.updateLoopbackStatus(isReady: ready)
         }
+    }
+
+    /// Loopback-only readiness check with the pipeline's retry loop:
+    /// re-derive the endpoint and re-check for up to ~2.5 s, so a
+    /// probe that fails once (a transient path event clearing the
+    /// endpoint, a slow reflect) still gets a chance to recover
+    /// before the pill turns red. Reuses the pipeline's own probe
+    /// (CellularRefreshManager.isLoopbackReady) instead of the
+    /// single-shot isMinimuxerReady, which gave up after 2 attempts
+    /// and left the pill stuck red on a transient failure. A
+    /// genuinely down loopback still shows red once the window ends.
+    private func checkLoopbackReady() async -> Bool
+    {
+        return await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
     }
 
     private func setLoopbackChecking()
