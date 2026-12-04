@@ -19,7 +19,7 @@ public struct NavigationEvent {
 @available(iOS 17, *)
 class PaginationIntent: AppIntent, @unchecked Sendable {
         
-    static var title: LocalizedStringResource = "Page Navigation Intent"
+    static var title: LocalizedStringResource = "页面导航"
     static var isDiscoverable: Bool = false
     
     @Parameter(title: "widgetID")
