@@ -39,6 +39,25 @@ public final class CellularRefreshManager: @unchecked Sendable {
         return !minimuxer.network.isWifiSatisfied
     }
 
+    /// 「检查续签网络」专用：在判定「没有 Wi-Fi」之前，先给网络监听器
+    /// 留一小段送达时间。minimuxer 的 isWifiSatisfied 是同步读路径快照，
+    /// 冷进程里监听器刚启动、首份路径还没送到时快照为空，会把明明
+    /// 连着的 Wi-Fi 误判成没有（真机反馈：Wi-Fi 下偶尔误走蜂窝工作流）。
+    /// 这里每 0.2 秒复查一次、最多等 2 秒：等到 Wi-Fi 出现立刻定案
+    /// 「不需要」；等满仍没有，才按蜂窝模式回答。已在 Wi-Fi 或功能
+    /// 未启用时不等待、立即回答。同步版 isCellularMode 语义不变，管线
+    /// 等其他读取方不受影响。
+    public func requiresCellularRenewal() async -> Bool {
+        guard isSupported && isEnabled else { return false }
+        if minimuxer.network.isWifiSatisfied { return false }
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if minimuxer.network.isWifiSatisfied { return false }
+        }
+        return isCellularMode
+    }
+
     public func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.isCellularRefreshEnabled = enabled
     }

@@ -191,9 +191,11 @@ struct RequiresCellularRenewalWorkflowIntent: AppIntent
             return .result(value: false)
         }
 
-        // 沿用现成判断：isCellularMode = 已支持 && 已启用 && 没有 Wi-Fi。
+        // 判断口径同 isCellularMode（已支持 && 已启用 && 没有 Wi-Fi），
+        // 但先等首份网络路径送达再定案，免得冷进程误判（见
+        // CellularRefreshManager.requiresCellularRenewal）。
         let pending = CellularWorkflowHandoff.takePendingRequest()
-        let requires = CellularRefreshManager.shared.isCellularMode
+        let requires = await CellularRefreshManager.shared.requiresCellularRenewal()
         debugLog("[CellularWorkflow] Requires: \(requires)")
         CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "requires", continuation: "", cellularEnabled: false, finished: false, boolValue: requires))
         return .result(value: requires)
