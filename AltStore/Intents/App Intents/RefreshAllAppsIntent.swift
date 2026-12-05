@@ -7,6 +7,7 @@
 //
 
 import AppIntents
+import Minimuxer
 
 // Shouldn't conform types we don't own to protocols we don't own, so make custom
 // NSError subclass that conforms to CustomLocalizedStringResourceConvertible instead.
@@ -240,8 +241,16 @@ private extension RefreshAllAppsIntent
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         let installedApps = await context.perform { InstalledApp.fetchAppsForRefreshingAll(in: context) }
         
+        // Snapshot the network now: the pipeline records this refresh
+        // with the method (see PipelineRunner.perform). Without it the
+        // group method is nil and no RefreshAttempt is recorded at all,
+        // so a Shortcuts refresh leaves no history entry even when it
+        // succeeds. Dropped by the .45 official restore; the legacy
+        // handler, AppDelegate and the cellular coordinator all pass it.
+        let method = RefreshMethod.intentMethod(isWifiSatisfied: minimuxer.network.isWifiSatisfied)
+        
         try await withCheckedThrowingContinuation { continuation in
-            let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications) { (result) in
+            let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: self.presentsNotifications, method: method) { (result) in
                 do
                 {
                     let results = try result.get()
