@@ -19,8 +19,8 @@ on every run. The stable / alpha channels only change on an
 explicit promotion, so they are carried over from the previously
 published feed when one is supplied (the committed template is
 the fallback for the first channeled build). A carried-over
-channel whose download points at vaeann's repo is a leftover
-from before the fork moved to replycore, not a promotion, and
+channel whose download points outside this repository's
+per-version releases is a leftover, not a promotion, and
 is dropped.
 """
 
@@ -51,12 +51,12 @@ def preserved_channels(previous_app, template_app):
 
     The previously published feed is the live truth and wins; the
     committed template is the fallback (first channeled build, or
-    the previous feed could not be read). A stable entry whose
-    downloadURL still points into the rolling nightly release is
-    a leftover mirror from before the channels were separated,
-    not a promotion, and is ignored: a real promotion always
-    points at a permanent per-version release, because the
-    nightly asset is overwritten by the next build.
+    the previous feed could not be read). A stable entry is only
+    a real promotion when it points at a permanent per-version
+    release asset in this repository: a 0.0.0 placeholder, an
+    entry pointing at the rolling nightly asset (overwritten by
+    the next build), or one pointing outside this repository's
+    releases is a leftover, not a promotion, and is ignored.
     """
     picked = {}
     for source in (previous_app, template_app):
@@ -70,15 +70,12 @@ def preserved_channels(previous_app, template_app):
             if not releases:
                 continue
             first = releases[0]
-            # A channel pointing at vaeann's repo is a leftover
-            # from before the fork moved to replycore, never a
-            # replycore promotion: drop it instead of carrying
-            # it over into the new feed.
-            if "github.com/vaeann/" in first.get("downloadURL", ""):
-                continue
             if track == "stable" and (
                 first.get("version") == "0.0.0"
                 or "/releases/download/nightly/" in first.get("downloadURL", "")
+                or not first.get("downloadURL", "").startswith(
+                    "https://github.com/replycore/SideStore/releases/download/"
+                )
             ):
                 continue
             picked[track] = channel
@@ -121,6 +118,12 @@ def main():
     )
 
     app = feed["apps"][0]
+    # Top-level version / versions / downloadURL / size stay
+    # nightly on purpose: the in-app updater picks a release from
+    # releaseChannels (stable by default, nightly when beta
+    # updates are on) and only falls back to these fields when no
+    # channel has releases, so they keep describing the latest
+    # build overall.
     app["version"] = version
     app["versionDate"] = now
     app["versionDescription"] = note
