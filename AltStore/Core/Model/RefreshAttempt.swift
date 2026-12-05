@@ -35,6 +35,13 @@ public class RefreshAttempt: BaseEntity
         return dateFormatter
     }()
     
+    private static let dateTimeFormatter: DateFormatter = {
+        let dateFormatter = DateFormatter()
+        dateFormatter.dateStyle = .medium
+        dateFormatter.timeStyle = .short
+        return dateFormatter
+    }()
+    
     private override init(entity: NSEntityDescription, insertInto context: NSManagedObjectContext?)
     {
         super.init(entity: entity, insertInto: context)
@@ -328,5 +335,20 @@ public extension RefreshAttempt
     var localizedDateString: String {
         let localizedDateString = RefreshAttempt.dateFormatter.string(from: self.date)
         return localizedDateString
+    }
+    
+    // The most recent refresh attempt, for the Apps-tab header.
+    public static func fetchLatest(in context: NSManagedObjectContext) -> RefreshAttempt?
+    {
+        let fetchRequest = RefreshAttempt.fetchRequest()
+        fetchRequest.sortDescriptors = [NSSortDescriptor(keyPath: \RefreshAttempt.date, ascending: false)]
+        fetchRequest.fetchLimit = 1
+        fetchRequest.returnsObjectsAsFaults = false
+        return try? context.fetch(fetchRequest).first
+    }
+    
+    public var localizedDateTimeString: String
+    {
+        Self.dateTimeFormatter.string(from: self.date)
     }
 }

@@ -55,7 +55,32 @@ class MyAppsViewController: UICollectionViewController
     private var isCheckingForUpdates = false
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
-    private var statusDotView: UIView?
+
+    // Loopback status pill (text form) shown on its own in the top
+    // bar. The text is FIXED as "本地回环" — only the colour shows
+    // the state (green = loopback working, red = fault, grey =
+    // checking). State colours in one place — adjust them here.
+    private enum LoopbackStatus {
+        case checking
+        case ready
+        case notReady
+
+        var text: String {
+            // Fixed text for every state; colour alone distinguishes.
+            return "本地回环"
+        }
+
+        var color: UIColor {
+            switch self {
+            case .checking: return .systemGray
+            case .ready: return .systemGreen
+            case .notReady: return .systemRed
+            }
+        }
+    }
+    private var loopbackPillView: UIView?
+    private var loopbackPillDotView: UIView?
+    private var loopbackPillLabel: UILabel?
     
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
@@ -97,6 +122,13 @@ class MyAppsViewController: UICollectionViewController
         // name must be set there too — setting only this controller's
         // own item left the bottom menu showing 「我的应用」.
         self.navigationController?.tabBarItem.title = "应用"
+
+        // Always show the small centred title at the top (no large
+        // title): the large title jumps between the side and the top
+        // when this page is pushed/popped, and the loopback pill
+        // lives in the titleView, which needs the compact bar.
+        self.navigationItem.largeTitleDisplayMode = .never
+        self.setupLoopbackTitleView()
         
         #if !os(tvOS)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
@@ -115,6 +147,7 @@ class MyAppsViewController: UICollectionViewController
         self.collectionView.dragInteractionEnabled = false
         #endif
                 
+        self.collectionView.register(LastRefreshCollectionViewCell.self, forCellWithReuseIdentifier: "LastRefreshCell")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "ActiveAppsHeader")
         self.collectionView.register(InstalledAppsCollectionHeaderView.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: "InactiveAppsHeader")
         
@@ -149,12 +182,23 @@ class MyAppsViewController: UICollectionViewController
         
         if minimuxerStatusCheckTask == nil {
             minimuxerStatusCheckTask = Task {
-                let status = await isMinimuxerReady()
-                updateStatusDot(isReady: status.isSuccess)
-                // Listen to subsequent updates reactively
-                for await result in minimuxerStatusPublisher.values {
+                self.setLoopbackChecking()
+                let ready = await self.checkLoopbackReady()
+                self.updateLoopbackStatus(isReady: ready)
+                // Listen to subsequent updates reactively. The
+                // publisher emission is only a "something changed"
+                // trigger: its verdict is Wi-Fi-gated, so on
+                // cellular it reports failure even when the
+                // loopback is fine. Never trust it — always
+                // re-check the loopback directly, so the pill
+                // reflects loopback reachability, not Wi-Fi. A
+                // real failure (no utun, no pairing, device
+                // unreachable) still shows red.
+                for await _ in minimuxerStatusPublisher.values {
                     guard !Task.isCancelled else { break }
-                    updateStatusDot(isReady: result.isSuccess)
+                    self.setLoopbackChecking()
+                    let ready = await self.checkLoopbackReady()
+                    self.updateLoopbackStatus(isReady: ready)
                 }
             }
         }
@@ -185,6 +229,17 @@ class MyAppsViewController: UICollectionViewController
         self.fetchAppIDs()
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
+
+        // Re-evaluate the loopback pill when this page comes back
+        // on top. The pill lives in this page's titleView, so the
+        // navigation bar swaps it out automatically when a page is
+        // pushed — it cannot leak onto another page.
+        Task { @MainActor [weak self] in
+            guard let self = self else { return }
+            self.setLoopbackChecking()
+            let ready = await self.checkLoopbackReady()
+            self.updateLoopbackStatus(isReady: ready)
+        }
     }
     
     override func viewDidLayoutSubviews()
@@ -233,86 +288,122 @@ class MyAppsViewController: UICollectionViewController
         super.viewWillDisappear(animated)
     }
     
-    private func findView(in view: UIView, where predicate: (UIView) -> Bool) -> UIView? {
-        if predicate(view) {
-            return view
-        }
-        for subview in view.subviews {
-            if let found = findView(in: subview, where: predicate) {
-                return found
-            }
-        }
-        return nil
+    // MARK: - Loopback status pill (text form)
+
+    /// Builds the centred titleView: only the loopback status pill.
+    /// The titleView belongs to this page's navigationItem, so the
+    /// navigation bar swaps it out automatically when a page is
+    /// pushed — the pill can never leak onto another page. (The old
+    /// dot was attached to the large-title view, which is why it
+    /// vanished when the bar collapsed to the compact title;
+    /// largeTitleDisplayMode is .never now, so there is no large
+    /// title at all.)
+    private func setupLoopbackTitleView()
+    {
+        let pill = UIView()
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.layer.cornerRadius = 12
+        pill.backgroundColor = LoopbackStatus.checking.color.withAlphaComponent(0.14)
+
+        let dot = UIView()
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        dot.layer.cornerRadius = 3
+        dot.backgroundColor = LoopbackStatus.checking.color
+
+        let pillLabel = UILabel()
+        pillLabel.text = LoopbackStatus.checking.text
+        pillLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        pillLabel.textColor = LoopbackStatus.checking.color
+        pillLabel.textAlignment = .center
+
+        let pillStack = UIStackView(arrangedSubviews: [dot, pillLabel])
+        pillStack.translatesAutoresizingMaskIntoConstraints = false
+        pillStack.axis = .horizontal
+        pillStack.spacing = 4
+        pillStack.alignment = .center
+        pill.addSubview(pillStack)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6),
+            pillStack.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 8),
+            pillStack.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -8),
+            pillStack.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
+            pillStack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4)
+        ])
+
+        // Tapping the pill re-runs the loopback check immediately.
+        pill.isUserInteractionEnabled = true
+        pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
+
+        self.loopbackPillView = pill
+        self.loopbackPillDotView = dot
+        self.loopbackPillLabel = pillLabel
+        self.navigationItem.titleView = pill
     }
 
-    private func updateStatusDot(isReady: Bool)
+    @objc private func loopbackPillTapped()
+    {
+        Task { [weak self] in
+            guard let self = self else { return }
+            self.setLoopbackChecking()
+            let ready = await self.checkLoopbackReady()
+            self.updateLoopbackStatus(isReady: ready)
+        }
+    }
+
+    /// Loopback-only readiness check with the pipeline's retry loop:
+    /// re-derive the endpoint and re-check for up to ~2.5 s, so a
+    /// probe that fails once (a transient path event clearing the
+    /// endpoint, a slow reflect) still gets a chance to recover
+    /// before the pill turns red. Reuses the pipeline's own probe
+    /// (CellularRefreshManager.isLoopbackReady) instead of the
+    /// single-shot isMinimuxerReady, which gave up after 2 attempts
+    /// and left the pill stuck red on a transient failure. A
+    /// genuinely down loopback still shows red once the window ends.
+    private func checkLoopbackReady() async -> Bool
+    {
+        return await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
+    }
+
+    private func setLoopbackChecking()
+    {
+        self.setLoopbackPill(.checking)
+    }
+
+    private func updateLoopbackStatus(isReady: Bool)
+    {
+        self.setLoopbackPill(isReady ? .ready : .notReady)
+    }
+
+    private func setLoopbackPill(_ state: LoopbackStatus)
     {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            
-            guard let navigationBar = self.navigationController?.navigationBar else { return }
-            
-            guard let largeTitleView = self.findView(in: navigationBar, where: { NSStringFromClass(type(of: $0)).contains("LargeTitle") }) else {
-                return
-            }
-            
-            let targetColor: UIColor = isReady ? .systemGreen : .systemRed
-            
-            let updateColorClosure: () -> Void = { [weak self] in
-                guard let self = self, let existingDot = self.statusDotView else { return }
-                
-                if existingDot.backgroundColor != targetColor {
-                    UIView.animate(withDuration: 0.25, delay: 0.0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-                        existingDot.backgroundColor = targetColor
-                        existingDot.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
-                    } completion: { _ in
-                        UIView.animate(withDuration: 0.15, delay: 0.0, options: .curveEaseInOut) {
-                            existingDot.transform = .identity
-                        }
-                    }
+
+            // The pill belongs to the Apps tab only. It lives in
+            // this page's titleView, so it is only visible when
+            // this page is on top; skip the update otherwise and
+            // let viewIsAppearing re-evaluate on return.
+            guard self.navigationController?.topViewController == self else { return }
+            guard let pill = self.loopbackPillView, let dot = self.loopbackPillDotView, let label = self.loopbackPillLabel else { return }
+
+            // The text is fixed ("本地回环"), so compare the colour
+            // to tell a real state change apart from a repeat check.
+            let changed = label.textColor != state.color
+            label.text = state.text
+            label.textColor = state.color
+            dot.backgroundColor = state.color
+            pill.backgroundColor = state.color.withAlphaComponent(0.14)
+
+            // Pop on a real state change so a flip is noticeable.
+            guard changed else { return }
+            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+                pill.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+            } completion: { _ in
+                UIView.animate(withDuration: 0.15, delay: 0.0, options: .curveEaseInOut) {
+                    pill.transform = .identity
                 }
             }
-            
-            // If the dot is already created and attached to largeTitleView, just update color O(1)
-            if let existingDot = self.statusDotView, existingDot.superview == largeTitleView {
-                updateColorClosure()
-                return
-            }
-            
-            self.statusDotView?.removeFromSuperview()
-            
-            // Measure the title actually on screen (「应用」 in
-            // Ann's fork) so the status dot hugs the text.
-            let titleText = self.navigationItem.title ?? ""
-            let font = UIFont.systemFont(ofSize: 34, weight: .bold)
-            let textWidth = titleText.size(withAttributes: [.font: font]).width
-            let leftMargin: CGFloat = 20
-            
-            let dot = UIView()
-            dot.translatesAutoresizingMaskIntoConstraints = false
-            dot.layer.cornerRadius = 3.5
-            dot.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-            dot.alpha = 0.0
-            largeTitleView.addSubview(dot)
-            self.statusDotView = dot
-            
-            NSLayoutConstraint.activate([
-                dot.leadingAnchor.constraint(equalTo: largeTitleView.leadingAnchor, constant: leftMargin + textWidth - 2),
-                dot.bottomAnchor.constraint(equalTo: largeTitleView.bottomAnchor, constant: -32),
-                dot.widthAnchor.constraint(equalToConstant: 7),
-                dot.heightAnchor.constraint(equalToConstant: 7)
-            ])
-            
-            let animateEntranceClosure: () -> Void = {
-                dot.backgroundColor = targetColor
-                UIView.animate(withDuration: 0.35, delay: 0.1, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.8, options: [], animations: {
-                    dot.transform = .identity
-                    dot.alpha = 1.0
-                }, completion: nil)
-            }
-            
-            animateEntranceClosure()
-            return
         }
     }
     
@@ -369,31 +460,29 @@ private extension MyAppsViewController
     {
         let dynamicDataSource = DynamicCollectionViewDataSource<InstalledApp>()
         dynamicDataSource.numberOfSectionsHandler = { 1 }
-        // Ann's fork: the "No Updates Available" banner is gone for
-        // good — with no updates this section is simply empty and
-        // takes no space (its insets below are zeroed to match).
-        dynamicDataSource.numberOfItemsHandler = { _ in 0 }
-        dynamicDataSource.cellIdentifierHandler = { _ in "NoUpdatesCell" }
-        dynamicDataSource.dynamicCellConfigurationHandler = { (cell, indexPath) in
-            let cell = cell as! NoUpdatesCollectionViewCell
+        // This first section is the "Last refresh" header — one
+        // card showing the most recent RefreshAttempt (method +
+        // time) from the same store the Settings refresh-history
+        // page reads. The old "No Updates Available" banner is
+        // gone for good. The card reads the store fresh on every
+        // configuration, so it is always up to date.
+        dynamicDataSource.numberOfItemsHandler = { _ in 1 }
+        dynamicDataSource.cellIdentifierHandler = { _ in "LastRefreshCell" }
+        dynamicDataSource.dynamicCellConfigurationHandler = { [weak self] (cell, indexPath) in
+            guard let self = self else { return }
+            let cell = cell as! LastRefreshCollectionViewCell
             cell.layoutMargins.left = self.view.layoutMargins.left
             cell.layoutMargins.right = self.view.layoutMargins.right
             
-            cell.blurView.layer.cornerRadius = 20
-            cell.blurView.layer.masksToBounds = true
-            cell.blurView.backgroundColor = .altPrimary
-            
-            cell.button.addTarget(self, action: #selector(MyAppsViewController.showHiddenUpdatesAlert(_:)), for: .primaryActionTriggered)
-            
-            if !self.unsupportedUpdates.isEmpty
+            if let attempt = RefreshAttempt.fetchLatest(in: DatabaseManager.shared.viewContext)
             {
-                cell.textLabel.text = NSLocalizedString("Unsupported Updates Available", comment: "")
-                cell.button.isHidden = false
+                let methodName = attempt.modeValue?.displayName ?? NSLocalizedString("Unknown", comment: "")
+                let detail = String(format: NSLocalizedString("%@ · %@", comment: ""), methodName, attempt.localizedDateTimeString)
+                cell.configure(title: NSLocalizedString("Last Refresh", comment: ""), detail: detail, isSuccess: attempt.isSuccess)
             }
             else
             {
-                cell.textLabel.text = NSLocalizedString("No Updates Available", comment: "")
-                cell.button.isHidden = true
+                cell.configure(title: NSLocalizedString("Last Refresh", comment: ""), detail: NSLocalizedString("Not refreshed yet", comment: ""), isSuccess: nil)
             }
         }
         
@@ -738,6 +827,13 @@ private extension MyAppsViewController
                 }
             }
             
+            // The refresh just recorded a RefreshAttempt; update the
+            // header card right away so the new method + time is the
+            // success feedback (no toast is shown on success).
+            DispatchQueue.main.async {
+                self.reloadLastRefreshHeader()
+            }
+            
             self.refreshGroup = nil
             completionHandler(results)
         }
@@ -748,6 +844,29 @@ private extension MyAppsViewController
         {
             self.reconfigureVisibleCells()
         }
+    }
+    
+    // Reconfigure the visible "Last refresh" header card in place
+    // (no section reload, so it cannot clash with the fetched-results
+    // batch updates the refresh itself triggers). If the card is not
+    // on screen it is configured fresh when scrolled back into view.
+    private func reloadLastRefreshHeader()
+    {
+        guard self.isViewLoaded && self.view.window != nil else { return }
+        
+        let indexPath = IndexPath(item: 0, section: Section.noUpdates.rawValue)
+        guard let cell = self.collectionView.cellForItem(at: indexPath) as? LastRefreshCollectionViewCell else { return }
+        
+        self.noUpdatesDataSource.dynamicCellConfigurationHandler(cell, indexPath)
+    }
+    
+    // The header is a summary view of the refresh-history store;
+    // tapping it pushes the full history page Settings shows.
+    @objc private func showRefreshAttempts()
+    {
+        let storyboard = UIStoryboard(name: "Settings", bundle: nil)
+        guard let viewController = storyboard.instantiateViewController(withIdentifier: "refreshAttemptsViewController") as? RefreshAttemptsViewController else { return }
+        self.navigationController?.pushViewController(viewController, animated: true)
     }
 }
 
@@ -1825,6 +1944,19 @@ private extension MyAppsViewController
 
 extension MyAppsViewController
 {
+    override func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath)
+    {
+        let section = Section.allCases[indexPath.section]
+        switch section
+        {
+        case .noUpdates:
+            collectionView.deselectItem(at: indexPath, animated: true)
+            self.showRefreshAttempts()
+            
+        default: break
+        }
+    }
+    
     override func collectionView(_ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String, at indexPath: IndexPath) -> UICollectionReusableView
     {
         let section = Section(rawValue: indexPath.section)!

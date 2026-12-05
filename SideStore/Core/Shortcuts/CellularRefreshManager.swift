@@ -175,6 +175,15 @@ public final class CellularRefreshManager: @unchecked Sendable {
         try? await Task.sleep(nanoseconds: UInt64(totalDelay * 1_000_000_000))
     }
 
+    /// Loopback-only readiness probe (no network check): is the minimuxer
+    /// endpoint reachable over the loopback right now? Used to fail fast
+    /// before installing profiles when the loopback has dropped.
+    /// Default wait is 10s: the first loopback response can be slow
+    /// under cellular, and a 2s window failed honest loopbacks.
+    public func isLoopbackReady(timeout: TimeInterval = 10.0) async -> Bool {
+        return await waitForMinimuxerReady(timeout: timeout)
+    }
+
     private func waitForMinimuxerReady(timeout: TimeInterval) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         debugLog("[CellularRefreshManager] Waiting for minimuxer endpoint to become ready (timeout: \(timeout)s)...")

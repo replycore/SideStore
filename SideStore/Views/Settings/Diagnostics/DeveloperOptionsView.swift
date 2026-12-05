@@ -493,12 +493,37 @@ struct DeveloperOptionsView: View {
     #endif
     
     private func clearRefreshAttempts() {
+        // Batch delete runs straight against the store, so the
+        // viewContext (and the RefreshAttemptsViewController's
+        // NSFetchedResultsController observing it) never learns
+        // the rows are gone: the UI keeps showing them, and
+        // touching a deleted fault crashes the app. Return the
+        // deleted object IDs and merge them into the viewContext
+        // so the history list updates instead of crashing.
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         context.perform {
-            let fetchRequest: NSFetchRequest<NSFetchRequestResult> = RefreshAttempt.fetchRequest()
-            let deleteRequest = NSBatchDeleteRequest(fetchRequest: fetchRequest)
-            _ = try? context.execute(deleteRequest)
-            try? context.save()
+            // Bind the fetch request to the concrete type first:
+            // the bare `RefreshAttempt.fetchRequest() as
+            // NSFetchRequest<NSFetchRequestResult>` resolves to
+            // BaseEntity's generic fatalError overload instead
+            // (it matches the cast target exactly), so the
+            // compiler still proves the rest of this closure
+            // unreachable and strips the batch delete.
+            // The exact-type binding picks the concrete
+            // fetchRequest, and the forced cast to the result
+            // type follows the AppDelegate precedent.
+            let fetchRequest: NSFetchRequest<RefreshAttempt> = RefreshAttempt.fetchRequest()
+            let deleteRequest = NSBatchDeleteRequest(fetchRequest: fetchRequest as! NSFetchRequest<NSFetchRequestResult>)
+            deleteRequest.resultType = .resultTypeObjectIDs
+            do {
+                let result = try context.execute(deleteRequest) as? NSBatchDeleteResult
+                if let objectIDs = result?.result as? [NSManagedObjectID], !objectIDs.isEmpty {
+                    let changes = [NSDeletedObjectsKey: objectIDs]
+                    NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [DatabaseManager.shared.viewContext])
+                }
+            } catch {
+                debugLog("[DeveloperOptionsView] Clear Refresh Attempts failed: \(error)")
+            }
         }
     }
     

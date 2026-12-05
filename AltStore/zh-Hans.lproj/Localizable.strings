@@ -44,6 +44,7 @@
 "%@ timed out." = "%@ 请求超时。";
 "%@ unexpectedly quit." = "%@ 意外退出。";
 "%@: %@" = "%@：%@";
+"%@ · %@" = "%@ · %@";
 "%@ms" = "%@ms";
 "%d File(s)" = "%d 个文件";
 "%d Folder(s)" = "%d 个文件夹";
@@ -1038,6 +1039,7 @@
 "LOCAL NETWORK INTERFACES" = "本地网络接口";
 "LOGGING & DIAGNOSTICS" = "日志与诊断";
 "Label" = "标签";
+"Last Refresh" = "上次刷新";
 "Last Updated" = "上次更新";
 "Last Updated: %@" = "上次更新：%@";
 "Latest Server Response" = "最近一次服务器响应";
@@ -1206,6 +1208,7 @@
 "Not Configured" = "未配置";
 "Not Found" = "未找到";
 "Not Mounted (JIT unavailable)" = "未挂载（无法使用 JIT）";
+"Not refreshed yet" = "尚未刷新";
 "Note: " = "备注：";
 "Nothing to rotate." = "没有日志需要轮换。";
 "Notice" = "提示";
