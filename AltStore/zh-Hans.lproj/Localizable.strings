@@ -2316,3 +2316,16 @@
 "The Near Field Communication data formats an app can read." = "应用可以读取的近场通信数据格式。";
 "The associated domains for specific services, such as shared web credentials, universal links, and App Clips." = "特定服务的关联域名，例如共享网页凭据、通用链接和轻 App。";
 "The container identifier to use for iCloud key-value storage." = "用于 iCloud 键值存储的容器标识符。";
+
+/* Inline step progress bar (My Apps page): step names + prompt pill. */
+"Prepare" = "准备";
+"Download" = "下载";
+"Sign" = "签名";
+"Fetch Profiles" = "获取描述文件";
+"Inject Profiles" = "注入描述文件";
+"Turn Off Data" = "关数据";
+"Turn On Data" = "开数据";
+"WiFi Refresh" = "WIFI刷新";
+"Cellular Refreshing" = "蜂窝刷新";
+"Open Shortcuts to turn off data, then tap top-left to return" = "跳转快捷指令关数据，返回点左上角";
+"Open Shortcuts to turn on data, then tap top-left to return" = "跳转快捷指令开数据，返回点左上角";

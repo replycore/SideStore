@@ -54,6 +54,10 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         
         do {
             await CellularRefreshManager.shared.turnOffDataIfNeeded()
+            // Step progress: profile injection is starting (a jumps
+            // refresh shows 注入描述文件). A no-op unless the current
+            // task is a jumps refresh.
+            StepProgressCenter.shared.noteProfileInjectionStarted()
             for p in profiles {
                 try await installProvisioningProfiles(p.value.data)
             }

@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 import SemanticVersion
 
 import Nuke
+import Combine
 
 private let maximumCollapsedUpdatesCount = 2
 
@@ -46,7 +47,19 @@ class MyAppsViewController: UICollectionViewController
     
     private var prototypeUpdateCell: UpdateCollectionViewCell!
     private var sideloadingProgressView: UIProgressView!
-    
+
+    // Inline step progress bar: the card above the "已激活 · N /
+    // 全部刷新" header row + the prompt pill in the navigation bar
+    // (at the old "本地回环" pill position). Both are driven by
+    // StepProgressCenter and are only visible while a task is
+    // running; the card disappears when the task finishes.
+    private var stepProgressCardView: StepProgressCardView?
+    private var stepProgressPillView: UIView?
+    private var stepProgressPillDotView: UIView?
+    private var stepProgressPillLabel: UILabel?
+    private var stepProgressPillCenterConstraints: [NSLayoutConstraint] = []
+    private var stepProgressCancellables = Set<AnyCancellable>()
+
     // State
     private var isUpdateSectionCollapsed = true
     private var expandedAppUpdates = Set<String>()
@@ -197,6 +210,15 @@ class MyAppsViewController: UICollectionViewController
         // Health indicator: starts undetermined (the orange
         // exclamation); the first check runs on appear.
         self.renderHealthIndicator()
+
+        // Inline step progress bar: follow the shared center; the
+        // card + pill show the current task (nil = idle, hidden).
+        // @Published emits the current value on subscribe, so the
+        // UI also gets its initial state here.
+        StepProgressCenter.shared.$currentTask
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] task in self?.applyStepProgressTask(task) }
+            .store(in: &self.stepProgressCancellables)
         
         Task { @MainActor [weak self] in
             self?.activeTeam = try? await AuthManager.shared.getAuthenticatedTeam()
@@ -224,6 +246,24 @@ class MyAppsViewController: UICollectionViewController
         self.fetchAppIDs()
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
+
+        // Re-add the step progress pill to the navigation bar if
+        // viewWillDisappear removed it when another page was pushed
+        // and a task is still running.
+        self.reattachStepProgressPillIfNeeded()
+    }
+
+    override func viewWillDisappear(_ animated: Bool)
+    {
+        super.viewWillDisappear(animated)
+
+        // The pill is a direct subview of the navigation bar, so it
+        // would otherwise stay visible on pushed pages (App detail,
+        // App IDs). Remove it here; viewIsAppearing re-adds it on
+        // return while a task is still running. (Removing the view
+        // deactivates the stored centre constraints; they are
+        // re-activated on re-add.)
+        self.stepProgressPillView?.removeFromSuperview()
     }
 
     override func viewDidAppear(_ animated: Bool)
@@ -328,6 +368,152 @@ class MyAppsViewController: UICollectionViewController
 
         self.navigationController?.pushViewController(vc, animated: true)
         #endif
+    }
+
+    // MARK: - Inline step progress bar
+
+    /// Create the progress card on first use. The height constraint
+    /// lives on the card itself (created once here); the
+    /// leading/trailing/top constraints are created on each attach
+    /// in viewForSupplementaryElementOfKind, because a dequeued
+    /// header is a fresh instance and the card moves to it.
+    private func ensureStepProgressCard()
+    {
+        guard self.stepProgressCardView == nil else { return }
+        let card = StepProgressCardView()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.isHidden = true
+        NSLayoutConstraint.activate([
+            card.heightAnchor.constraint(equalToConstant: StepProgressCardView.cardHeight),
+        ])
+        self.stepProgressCardView = card
+    }
+
+    /// Follow the shared center: show the task's steps in the card
+    /// and its prompt in the nav-bar pill, or hide both when idle.
+    /// The active-apps header grows to fit the card while a task is
+    /// running; invalidate its layout so the height updates.
+    private func applyStepProgressTask(_ task: StepProgressTask?)
+    {
+        if let task = task
+        {
+            self.ensureStepProgressCard()
+            self.stepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
+            self.stepProgressCardView?.isHidden = false
+            self.showStepProgressPill(prompt: task.displayPrompt)
+        }
+        else
+        {
+            self.stepProgressCardView?.isHidden = true
+            self.hideStepProgressPill()
+        }
+        self.collectionView.collectionViewLayout.invalidateLayout()
+    }
+
+    /// Create the prompt pill on first use. Same layout as the old
+    /// "本地回环" pill (centred in the nav bar, 6pt dot + 11pt
+    /// semibold label), orange to match the progress bar.
+    private func setupStepProgressPill()
+    {
+        let pill = UIView()
+        pill.translatesAutoresizingMaskIntoConstraints = false
+        pill.layer.cornerRadius = 12
+        pill.backgroundColor = UIColor.systemOrange.withAlphaComponent(0.14)
+
+        let dot = UIView()
+        dot.translatesAutoresizingMaskIntoConstraints = false
+        dot.layer.cornerRadius = 3
+        dot.backgroundColor = .systemOrange
+
+        let pillLabel = UILabel()
+        pillLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
+        pillLabel.textColor = .systemOrange
+        pillLabel.textAlignment = .center
+        pillLabel.numberOfLines = 1
+        pillLabel.lineBreakMode = .byTruncatingTail
+
+        let pillStack = UIStackView(arrangedSubviews: [dot, pillLabel])
+        pillStack.translatesAutoresizingMaskIntoConstraints = false
+        pillStack.axis = .horizontal
+        pillStack.spacing = 4
+        pillStack.alignment = .center
+        pill.addSubview(pillStack)
+        NSLayoutConstraint.activate([
+            dot.widthAnchor.constraint(equalToConstant: 6),
+            dot.heightAnchor.constraint(equalToConstant: 6),
+            pillStack.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 8),
+            pillStack.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -8),
+            pillStack.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
+            pillStack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4),
+        ])
+
+        self.stepProgressPillView = pill
+        self.stepProgressPillDotView = dot
+        self.stepProgressPillLabel = pillLabel
+    }
+
+    /// Pins the pill to the navigation bar's own centre. This bar
+    /// has two leading buttons (+ and escape) and the health
+    /// indicator on the right, so a titleView would sit off-centre;
+    /// a direct subview is truly centred. The width is capped so a
+    /// long jump hint cannot cover the side items (the label
+    /// truncates instead). The centre constraints are created once
+    /// and stored, so they can be re-activated after the pill is
+    /// removed and re-added.
+    private func attachStepProgressPillToNavigationBar()
+    {
+        guard let pill = self.stepProgressPillView,
+              let navBar = self.navigationController?.navigationBar else { return }
+        if pill.superview != navBar
+        {
+            navBar.addSubview(pill)
+        }
+        if self.stepProgressPillCenterConstraints.isEmpty
+        {
+            self.stepProgressPillCenterConstraints = [
+                pill.centerXAnchor.constraint(equalTo: navBar.centerXAnchor),
+                pill.centerYAnchor.constraint(equalTo: navBar.centerYAnchor),
+                pill.widthAnchor.constraint(lessThanOrEqualTo: navBar.widthAnchor, constant: -140),
+            ]
+        }
+        NSLayoutConstraint.activate(self.stepProgressPillCenterConstraints)
+    }
+
+    /// Re-adds the pill to the navigation bar if viewWillDisappear
+    /// removed it and a task is still running (no-op otherwise).
+    private func reattachStepProgressPillIfNeeded()
+    {
+        guard StepProgressCenter.shared.currentTask != nil,
+              let pill = self.stepProgressPillView,
+              pill.superview == nil,
+              !pill.isHidden else { return }
+        // Empty titleView: suppresses the "应用" title text in the
+        // bar while keeping navigationItem.title for the back button.
+        self.navigationItem.titleView = UIView()
+        self.attachStepProgressPillToNavigationBar()
+    }
+
+    private func showStepProgressPill(prompt: String)
+    {
+        if self.stepProgressPillView == nil
+        {
+            self.setupStepProgressPill()
+        }
+        guard let pill = self.stepProgressPillView else { return }
+        self.stepProgressPillLabel?.text = prompt
+        // Empty titleView: suppresses the "应用" title text in the
+        // bar while keeping navigationItem.title for the back button.
+        self.navigationItem.titleView = UIView()
+        self.attachStepProgressPillToNavigationBar()
+        pill.isHidden = false
+    }
+
+    private func hideStepProgressPill()
+    {
+        self.stepProgressPillView?.isHidden = true
+        self.stepProgressPillView?.removeFromSuperview()
+        // Restore the "应用" title text.
+        self.navigationItem.titleView = nil
     }
 
     private static let lastUpdateCheckKey = "vaeann.lastUpdateCheckDate"
@@ -2146,6 +2332,38 @@ extension MyAppsViewController
                     headerView.button.isIndicatingActivity = false
                     headerView.button.accessibilityLabel = nil
                 }
+
+                // Inline step progress card: embedded above the title
+                // row (the label hugs the header's bottom, so the
+                // card's height becomes breathing room above it).
+                // The card is owned by this controller, not the
+                // header: a dequeued header is a fresh instance, so
+                // the card moves to the new header here. The
+                // leading/trailing/top constraints are re-created on
+                // each attach (the old header releases them when the
+                // card leaves); the height constraint lives on the
+                // card itself (created once in ensureStepProgressCard).
+                if let card = self.stepProgressCardView
+                {
+                    if card.superview != headerView
+                    {
+                        headerView.addSubview(card)
+                        NSLayoutConstraint.activate([
+                            card.leadingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.leadingAnchor),
+                            card.trailingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.trailingAnchor),
+                            card.topAnchor.constraint(equalTo: headerView.topAnchor),
+                        ])
+                    }
+                    if let task = StepProgressCenter.shared.currentTask
+                    {
+                        card.configure(steps: task.steps, currentStep: task.currentStep)
+                        card.isHidden = false
+                    }
+                    else
+                    {
+                        card.isHidden = true
+                    }
+                }
             }
             
             return headerView
@@ -2616,7 +2834,13 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
             let height: CGFloat = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 > maximumCollapsedUpdatesCount) ? 26 : 0
             return CGSize(width: collectionView.bounds.width, height: height)
             
-        case .activeApps: return CGSize(width: collectionView.bounds.width, height: 48)
+        case .activeApps:
+            // While a task is running, the header grows to fit the
+            // inline step progress card (60pt) plus the gap above the
+            // title row; the label hugs the header's bottom, so the
+            // title row stays exactly where it was.
+            let extraHeight: CGFloat = StepProgressCenter.shared.currentTask == nil ? 0 : (StepProgressCardView.cardHeight + StepProgressCardView.gapBelowCard)
+            return CGSize(width: collectionView.bounds.width, height: 48 + extraHeight)
         case .inactiveApps where self.inactiveAppsDataSource.itemCount == 0: return .zero
         case .inactiveApps: return CGSize(width: collectionView.bounds.width, height: 48)
         }

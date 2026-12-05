@@ -66,6 +66,12 @@ final class PipelineExecutor: @unchecked Sendable {
             logOperationResult(result: result, loggerType: loggerType, operation: step)
         }
 
+        // Step progress: this pipeline step just started. The center
+        // maps it to the My Apps progress bar's display step, but only
+        // when it belongs to the currently shown task kind — a no-op
+        // otherwise (e.g. a resign running while a download shows).
+        StepProgressCenter.shared.notePipelineStep(step, for: appOperation)
+
         do {
             switch step {
             case .preflightChecks:

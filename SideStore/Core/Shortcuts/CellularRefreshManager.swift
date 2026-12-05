@@ -109,6 +109,20 @@ public final class CellularRefreshManager: @unchecked Sendable {
         return !minimuxer.network.isWifiSatisfied
     }
 
+    /// Direct in-app cellular refresh: true when the user pinned a
+    /// loopback peer in Connection Config (overrideTunnelPeerIp,
+    /// non-empty after trim) and that peer is currently reachable.
+    /// With a pinned reachable peer the loopback works with cellular
+    /// data left on, so the data toggle (the Shortcuts jump) can be
+    /// skipped and the refresh runs directly in-app. The signal is the
+    /// same published reachable state Connection Config renders, so
+    /// the UI and this decision can never disagree.
+    public var directRefreshOverrideActive: Bool {
+        let override = ConnectionConfig.shared.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !override.isEmpty else { return false }
+        return ConnectionConfig.shared.overrideTunnelPeerReachable
+    }
+
     public func setEnabled(_ enabled: Bool) {
         UserDefaults.standard.isCellularRefreshEnabled = enabled
     }
@@ -274,6 +288,10 @@ public final class CellularRefreshManager: @unchecked Sendable {
         // 没有会话时行为与旧版完全一致。
         if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession
         {
+            // Step progress: the data-off toggle is being requested
+            // (a jumps refresh shows 关数据 + the first jump hint).
+            // A no-op unless the current task is a jumps refresh.
+            StepProgressCenter.shared.noteToggleOff()
             let outcome = await CellularWorkflowCoordinator.shared.requestToggleAndWait(desired: false)
             switch outcome
             {
@@ -304,6 +322,24 @@ public final class CellularRefreshManager: @unchecked Sendable {
             }
         }
 
+        // Direct in-app cellular refresh: when the user pinned a
+        // loopback peer (override set and currently reachable), the
+        // loopback works with data left on, so there is no need to
+        // jump to Shortcuts to turn data off — refresh directly
+        // in-app. Only the in-app path: an active four-step workflow
+        // session keeps its toggle steps unchanged (the shortcut owns
+        // the toggle there), so this never fires while a session runs.
+        if #available(iOS 17.0, tvOS 17.0, *), !CellularWorkflowCoordinator.shared.hasActiveSession, self.directRefreshOverrideActive {
+            debugLog("[CellularRefreshManager] Override peer set and reachable, skipping turnOff shortcut (direct in-app cellular refresh).")
+            return false
+        }
+
+        // Step progress: the data-off toggle (Shortcuts jump) is
+        // actually happening (a jumps refresh shows 关数据 + the
+        // first jump hint). A no-op unless the current task is a
+        // jumps refresh. Reached only when the override skip above
+        // did not fire, so a direct refresh never notes a toggle.
+        StepProgressCenter.shared.noteToggleOff()
         let success = await turnOffData()
         if success {
             didTurnOffData = true
@@ -341,6 +377,10 @@ public final class CellularRefreshManager: @unchecked Sendable {
         // 打开链接的老办法，尽快把数据恢复，兜底优先。
         if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession, !Task.isCancelled
         {
+            // Step progress: the data-on toggle is being requested
+            // (a jumps refresh shows 开数据 + the second jump hint).
+            // A no-op unless the current task is a jumps refresh.
+            StepProgressCenter.shared.noteToggleOn()
             let outcome = await CellularWorkflowCoordinator.shared.requestToggleAndWait(desired: true)
             switch outcome
             {
@@ -363,6 +403,12 @@ public final class CellularRefreshManager: @unchecked Sendable {
             }
         }
 
+        // Step progress: the data-on toggle (Shortcuts jump) is
+        // actually happening (a jumps refresh shows 开数据 + the
+        // second jump hint). A no-op unless the current task is a
+        // jumps refresh. Reached only when data was actually turned
+        // off, so a direct refresh never notes a toggle.
+        StepProgressCenter.shared.noteToggleOn()
         let success = await turnOnData()
         if success {
             didTurnOffData = false

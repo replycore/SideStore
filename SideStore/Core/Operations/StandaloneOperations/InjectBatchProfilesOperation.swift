@@ -57,6 +57,10 @@ final class InjectBatchProfilesOperation: BaseStandaloneOperation<StandaloneOper
                 throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
             }
 
+            // Step progress: batch profile injection is starting (a
+            // jumps refresh shows 注入描述文件). A no-op unless the
+            // current task is a jumps refresh.
+            StepProgressCenter.shared.noteProfileInjectionStarted()
             for batch in self.batches {
                 debugLog("[InjectBatchProfilesOperation] Installing \(batch.profiles.count) profile(s) for \(batch.bundleID)...")
                 for profileData in batch.profiles {

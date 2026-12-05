@@ -453,11 +453,18 @@ final class AppManager: ObservableObject, @unchecked Sendable
         let dbContext = self.getValidDbContext(dbBackgroundContext ?? context?.dbBackgroundContext)
 
         let app = self.resolveApp(for: target)
+
+        // Step progress: show the download steps (准备 → 下载 → 签名 →
+        // 安装) in the My Apps progress card, with the app name in the
+        // nav-bar pill. The card disappears when the install finishes.
+        let stepTaskID = StepProgressCenter.shared.begin(kind: .download, prompt: app.name)
+
         return self.pipelineRunner.performSingleOperation(
             .install(app),
             handler: pipelineHandler,
             dbContext: dbContext,
             completionHandler: { result in
+                StepProgressCenter.shared.finish(stepTaskID)
                 if case .success(let installedApp) = result,
                    UserDefaults.standard.isAutoLaunchAppAfterInstallEnabled,
                    installedApp.bundleIdentifier != StoreApp.altstoreAppID {
@@ -537,15 +544,50 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
         let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController)
         let dbContext = self.getValidDbContext()
+
+        // Step progress: same download steps as install, with the app
+        // name in the nav-bar pill.
+        let stepTaskID = StepProgressCenter.shared.begin(kind: .download, prompt: installedApp.name)
+
         let group = self.pipelineRunner.performSingleOperation(
             .update(appVersion, customBundleIdentifier: installedApp.customBundleIdentifier), 
             handler: pipelineHandler, 
             dbContext: dbContext, 
-            completionHandler: completionHandler
+            completionHandler: { result in
+                StepProgressCenter.shared.finish(stepTaskID)
+                completionHandler(result)
+            }
         )
         return group.progress
     }
     
+    /// Which refresh step sequence the My Apps progress card shows.
+    /// Determined from live state, not from the caller's method: a
+    /// four-step workflow session owns the data toggle (jumps), WiFi
+    /// needs no toggle, an override set + reachable refreshes directly
+    /// in-app, otherwise the two Shortcuts jumps.
+    private func refreshProgressKind() -> StepProgressKind {
+        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
+            return .refreshCellularJumps
+        }
+        if minimuxer.network.isWifiSatisfied {
+            return .refreshWiFi
+        }
+        if CellularRefreshManager.shared.directRefreshOverrideActive {
+            return .refreshCellularDirect
+        }
+        return .refreshCellularJumps
+    }
+
+    private func refreshProgressPrompt(for kind: StepProgressKind) -> String {
+        switch kind {
+        case .refreshWiFi:
+            return StepProgressCenter.localized("WiFi Refresh")
+        case .download, .refreshCellularDirect, .refreshCellularJumps:
+            return StepProgressCenter.localized("Cellular Refreshing")
+        }
+    }
+
     @discardableResult
     func refresh(_ installedApps: [InstalledApp],
                  presentingViewController: UIViewController?,
@@ -564,10 +606,26 @@ final class AppManager: ObservableObject, @unchecked Sendable
             actualGroup = RefreshGroup(dbContext: context)
         }
         actualGroup.refreshMethod = method
-        
+
+        // Step progress: show the refresh steps in the My Apps
+        // progress card (准备 → 获取描述文件 → 注入描述文件 → 完成,
+        // with 关数据/开数据 around the injection on a jumps refresh).
+        // The card disappears when the refresh finishes; a no-op for
+        // an empty refresh.
+        let stepTaskID: UUID?
+        if installedApps.isEmpty {
+            stepTaskID = nil
+        } else {
+            let kind = self.refreshProgressKind()
+            stepTaskID = StepProgressCenter.shared.begin(kind: kind, prompt: self.refreshProgressPrompt(for: kind))
+        }
+
         actualGroup.activeTask = Task.detached {
             do {
                 try await self.pipelineRunner.perform(installedApps.map { .refresh($0) }, handler: pipelineHandler, group: actualGroup)
+                if let stepTaskID = stepTaskID {
+                    StepProgressCenter.shared.finish(stepTaskID)
+                }
             } catch {
                 actualGroup.error = error
                 // The pipeline failed before it could record (e.g.
@@ -577,6 +635,9 @@ final class AppManager: ObservableObject, @unchecked Sendable
                 // records inside PipelineRunner.perform instead.
                 if let method = actualGroup.refreshMethod {
                     RefreshAttempt.record(method: method, result: .failure(error))
+                }
+                if let stepTaskID = stepTaskID {
+                    StepProgressCenter.shared.finish(stepTaskID)
                 }
                 let results = Dictionary(uniqueKeysWithValues: installedApps.map { ($0.bundleIdentifier, Result<InstalledApp, Error>.failure(error)) })
                 actualGroup.completionHandler?(results)
@@ -618,7 +679,15 @@ final class AppManager: ObservableObject, @unchecked Sendable
         debugLog("[AppManager] reinstall() called for app: \(installedApp.bundleIdentifier)")
         let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController)
         let dbContext = self.getValidDbContext()
-        return self.pipelineRunner.performSingleOperation(.reinstall(installedApp), handler: pipelineHandler, dbContext: dbContext, completionHandler: completionHandler)
+
+        // Step progress: same download steps as install, with the app
+        // name in the nav-bar pill.
+        let stepTaskID = StepProgressCenter.shared.begin(kind: .download, prompt: installedApp.name)
+
+        return self.pipelineRunner.performSingleOperation(.reinstall(installedApp), handler: pipelineHandler, dbContext: dbContext, completionHandler: { result in
+            StepProgressCenter.shared.finish(stepTaskID)
+            completionHandler(result)
+        })
     }
     
     @discardableResult
