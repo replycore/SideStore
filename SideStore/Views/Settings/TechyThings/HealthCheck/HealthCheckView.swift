@@ -27,8 +27,8 @@ struct HealthCheckView: View {
                                 .font(.title2)
                                 .fontWeight(.bold)
                             Text(viewModel.connectionMode == .localVPN
-                                 ? "All requirements met. Local device pairing & VPN tunnel active."
-                                 : "All requirements met. Local device pairing & Remote server connection active."
+                                 ? "Core requirements met. Local device pairing & VPN tunnel active."
+                                 : "Core requirements met. Local device pairing & Remote server connection active."
                             )
                             .font(.subheadline)
                             .foregroundColor(.secondary)
@@ -57,7 +57,7 @@ struct HealthCheckView: View {
             Section(header: Text("Core Requirements")) {
                 DependencyRow(
                     title: "Network Connectivity",
-                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : (viewModel.isPingSuccessful ? "Cellular loopback" : "No Connection")),
+                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : ((viewModel.isCellularSatisfied || viewModel.isPingSuccessful) ? "Cellular Data" : "No Connection")),
                     isSatisfied: viewModel.networkSatisfied
                 )
                 

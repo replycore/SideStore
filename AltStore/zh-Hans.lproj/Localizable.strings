@@ -156,8 +156,8 @@
 "All apps have been refreshed." = "所有应用已刷新。";
 "All pairing files have been reset. Please restart SideStore." = "所有配对文件均已重置。请重启 SideStore。";
 "All permitted account entitlements have been added." = "已添加此账户允许的所有权限声明。";
-"All requirements met. Local device pairing & Remote server connection active." = "所有条件均已满足：本机配对正常，远程服务器连接已建立。";
-"All requirements met. Local device pairing & VPN tunnel active." = "所有条件均已满足：本机配对正常，VPN 隧道已连接。";
+"Core requirements met. Local device pairing & Remote server connection active." = "核心要求已满足：本机配对正常，远程服务器连接已建立。";
+"Core requirements met. Local device pairing & VPN tunnel active." = "核心要求已满足：本机配对正常，VPN 隧道已连接。";
 "Allow Siri To Refresh Apps…" = "允许 Siri 刷新应用…";
 "Allows Files app to edit documents directly" = "允许“文件”App 直接编辑文稿";
 "Almost there…" = "即将完成…";
@@ -350,6 +350,7 @@
 "Categories" = "分类";
 "Category (Recognized / Other)" = "类别（已识别／其他）";
 "Cellular" = "蜂窝网络";
+"Cellular Data" = "蜂窝数据";
 "Cellular Refresh" = "蜂窝网络刷新";
 "Cert: %@" = "证书：%@";
 "Certificate" = "证书";

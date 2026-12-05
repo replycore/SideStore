@@ -27,6 +27,7 @@ import Combine
 @MainActor
 final class HealthCheckViewModel: ObservableObject {
     @Published var isWifiSatisfied = false
+    @Published var isCellularSatisfied = false
     @Published var isWiredSatisfied = false
     @Published var isUsbSatisfied = false
     @Published var isBridgeSatisfied = false
@@ -64,6 +65,7 @@ final class HealthCheckViewModel: ObservableObject {
     struct HealthCheckMetrics {
         let connectionMode: DeviceConnectionMode
         let wifi: Bool
+        let cellular: Bool
         let wired: Bool
         let usb: Bool
         let bridge: Bool
@@ -134,10 +136,15 @@ final class HealthCheckViewModel: ObservableObject {
         // loopback is actually reachable.
         let readyResult = await minimuxer.core.isReady(withNetworkCheck: false, withDDIMountCheck: true)
         let scanned = minimuxer.network.activeInterfaces
+        // Cellular data is up when a pdp* interface is active
+        // (LocalInterfaceType maps pdp* to .cellular). There is
+        // no isCellularSatisfied on the network observer, so the
+        // scanned interfaces are the signal, same scan as above.
+        let cellular = scanned.contains { $0.type == .cellular }
         
         return HealthCheckMetrics(
             connectionMode: mode,
-            wifi: wifi, wired: wired, usb: usb, bridge: bridge, utun: utun, ipsec: ipsec,
+            wifi: wifi, cellular: cellular, wired: wired, usb: usb, bridge: bridge, utun: utun, ipsec: ipsec,
             tunnelIfaceIp: tunnelIfaceIp, tunnelIfaceSubnetMask: tunnelIfaceSubnetMask, tunnelPeerIp: tunnelPeerIp,
             overrideTunnelPeerIp: overrideTunnelPeerIp, overrideTunnelPeerEffective: overrideTunnelPeerEffective,
             remoteServerIp: remoteServerIp, remotePeerIp: remotePeerIp, remoteReachable: remoteReachable,
@@ -176,18 +183,20 @@ final class HealthCheckViewModel: ObservableObject {
 
     /// One-shot overall verdict for the My Apps health
     /// indicator: runs the same single diagnostic pass this
-    /// page opens with, then reduces the six core statuses
-    /// the way the page's rows read. Any failure is
-    /// unhealthy; a ready muxer with no failures is healthy;
-    /// anything else (muxer not started, pairing not loaded
-    /// — the all-unknown table) stays undetermined.
+    /// page opens with, then reduces the five core statuses
+    /// the way the page's rows read. DDI/JIT is deliberately
+    /// not part of this verdict — an unmounted DDI must not
+    /// turn the indicator red. Any core failure is unhealthy;
+    /// all five core statuses satisfied is healthy; anything
+    /// else (muxer not started, pairing not loaded — the
+    /// all-unknown table) stays undetermined.
     func evaluateOverallHealth() async -> Bool? {
         let metrics = await self.fetchMetrics()
         let status = self.computeStatuses(metrics)
         let statuses: [Bool?] = [status.netSat, status.vpnSat, status.ipsecSat,
-                                 status.pingSat, status.pairingSat, status.ddiSat]
+                                 status.pingSat, status.pairingSat]
         if statuses.contains(where: { $0 == false }) { return false }
-        if case .success = metrics.readyResult { return true }
+        if statuses.allSatisfy({ $0 == true }) { return true }
         return nil
     }
 
@@ -195,6 +204,7 @@ final class HealthCheckViewModel: ObservableObject {
     private func updateNetworkState() {
         let network = minimuxer.network
         self.isWifiSatisfied = network.isWifiSatisfied
+        self.isCellularSatisfied = network.activeInterfaces.contains { $0.type == .cellular }
         self.isWiredSatisfied = network.isWiredSatisfied
         self.isUsbSatisfied = network.isUsbSatisfied
         self.isBridgeSatisfied = network.isBridgeSatisfied
@@ -202,12 +212,12 @@ final class HealthCheckViewModel: ObservableObject {
         self.isIKEv2IPSecAvailable = network.isIKEv2IPSecAvailable
         self.availableInterfaces = network.activeInterfaces
         // "Network Connectivity" means a path to the device
-        // exists — Wi-Fi, or the loopback the device is
-        // reachable over (isPingSuccessful is the latest
-        // device-reachability probe). Judging it by Wi-Fi
-        // alone would show red on cellular even with the
-        // loopback up.
-        self.networkSatisfied = network.isWifiSatisfied || self.isPingSuccessful
+        // exists — Wi-Fi, cellular data, or the loopback the
+        // device is reachable over (isPingSuccessful is the
+        // latest device-reachability probe). Judging it by
+        // Wi-Fi alone would show red on cellular even with
+        // the loopback up.
+        self.networkSatisfied = network.isWifiSatisfied || self.isCellularSatisfied || self.isPingSuccessful
         if self.connectionMode == .localVPN {
             self.vpnSatisfied = network.isUTunAvailable
             if !self.isRPPairing {
@@ -229,13 +239,14 @@ final class HealthCheckViewModel: ObservableObject {
         _ m: HealthCheckMetrics
     ) -> CoreRequirementStatuses {
         // "Network Connectivity" means a path to the device
-        // exists — Wi-Fi, or the loopback the device is
-        // reachable over. pingSuccess is the TCP probe to the
-        // tunnel peer (10.7.0.1, or the override), the same
-        // signal as the loopback pill's tunnel-peer reachability.
+        // exists — Wi-Fi, cellular data, or the loopback the
+        // device is reachable over. pingSuccess is the TCP
+        // probe to the tunnel peer (10.7.0.1, or the override)
+        // and stays as the fallback: a reachable device means
+        // a usable path even if neither interface flag fired.
         // Judging it by Wi-Fi alone would show red on
         // cellular even with the loopback up.
-        let netSat = m.wifi || m.pingSuccess
+        let netSat = m.wifi || m.cellular || m.pingSuccess
         let vpnSat = m.utun
         let isRp = m.protocolStr == "Remote Pairing"
         // IPSec/IKEv2 is only required on iOS 26.4+ (see
@@ -298,6 +309,7 @@ final class HealthCheckViewModel: ObservableObject {
     func updateUI(metrics: HealthCheckMetrics, status: CoreRequirementStatuses) {
         self.connectionMode = metrics.connectionMode
         self.isWifiSatisfied = metrics.wifi
+        self.isCellularSatisfied = metrics.cellular
         self.isWiredSatisfied = metrics.wired
         self.isUsbSatisfied = metrics.usb
         self.isBridgeSatisfied = metrics.bridge

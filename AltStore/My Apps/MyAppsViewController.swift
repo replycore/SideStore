@@ -11,7 +11,6 @@
 import SideSign
 import SwiftUI
 import MobileCoreServices
-import Combine
 import CoreData
 import UniformTypeIdentifiers
 import SemanticVersion
@@ -60,12 +59,13 @@ class MyAppsViewController: UICollectionViewController
     private var previousInactiveAppsCount = 0
 
     // Health indicator: the nav bar's right-hand verdict over
-    // the health check's six core statuses. Four states —
-    // unknown (orange exclamation), checking (spinner),
-    // healthy (green check), unhealthy (red cross) — evaluated
-    // once when this page appears and when the app returns to
-    // the foreground. The centred loopback pill stays as the
-    // persistent indicator; this one is the one-shot verdict.
+    // the health check's five core statuses (DDI/JIT is
+    // deliberately excluded). Four states — unknown (orange
+    // exclamation), checking (spinner), healthy (green check),
+    // unhealthy (red cross) — evaluated once when this page
+    // appears and when the app returns to the foreground.
+    // This is the one-shot verdict; there is no other
+    // persistent status indicator on this page.
     private enum HealthIndicatorState
     {
         case unknown
@@ -91,50 +91,9 @@ class MyAppsViewController: UICollectionViewController
 
     private var healthCheckTask: Task<Void, Never>?
 
-    // Loopback status pill shown centred in the navigation bar.
-    // The text is intentionally fixed as 「本地回环」 — only the
-    // dot and text colour change with the state (grey = checking,
-    // green = ready, red = not ready). Never show state words here.
-    // The state mirrors Connection Config's Reachable row (see
-    // applyConnectionConfigReachable); the pill runs no detection
-    // of its own, so it always agrees with Connection Config.
-    private enum LoopbackStatus {
-        case checking
-        case ready
-        case notReady
-
-        var text: String {
-            // Fixed text for every state; the colour carries the state.
-            return "本地回环"
-        }
-
-        var color: UIColor {
-            switch self {
-            case .checking: return .systemGray
-            case .ready: return .systemGreen
-            case .notReady: return .systemRed
-            }
-        }
-    }
-    private var loopbackPillView: UIView?
-    private var loopbackPillDotView: UIView?
-    private var loopbackPillLabel: UILabel?
-    // Centre constraints pinning the pill to the navigation bar
-    // itself (see attachLoopbackPillToNavigationBar). Stored so
-    // they can be re-activated after the pill is removed and
-    // re-added; removing the view deactivates constraints that
-    // reference the bar, while the pill's internal constraints
-    // survive.
-    private var loopbackPillCenterConstraints: [NSLayoutConstraint] = []
-
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
     private var pendingImportURL: URL?
-    
-    // Subscriptions mirroring Connection Config's reachable state
-    // into the pill (see applyConnectionConfigReachable). Stored
-    // here so they live as long as this controller.
-    private var connectionConfigCancellables = Set<AnyCancellable>()
     
     // Cache
     private var cachedUpdateSizes = [String: CGSize]()
@@ -176,10 +135,8 @@ class MyAppsViewController: UICollectionViewController
 
         // Always show the small centred title at the top (no large
         // title): the large title jumps between the side and the top
-        // when this page is pushed/popped, and the loopback dot used
-        // to live on the large-title view, so it vanished with it.
+        // when this page is pushed/popped.
         self.navigationItem.largeTitleDisplayMode = .never
-        self.setupLoopbackTitleView()
         
         #if !os(tvOS)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.themeColorDidChange(_:)), name: ThemeManager.themeDidChangeNotification, object: nil)
@@ -237,16 +194,6 @@ class MyAppsViewController: UICollectionViewController
         
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didChangeAppIcon(_:)), name: UIApplication.didChangeAppIconNotification, object: nil)
         
-        // Mirror Connection Config's reachable state into the pill.
-        // The pill reads the same published state the Connection
-        // Config "Reachable" row renders (ConnectionConfig.shared),
-        // so the two can never disagree. It runs no detection of
-        // its own: no loopback probe, no minimuxer status
-        // subscription — the reachable flags are published by the
-        // minimuxer on every network-path change, and any change to
-        // any input of the row re-derives the pill below.
-        self.startMirroringConnectionConfig()
-
         // Health indicator: starts undetermined (the orange
         // exclamation); the first check runs on appear.
         self.renderHealthIndicator()
@@ -277,37 +224,6 @@ class MyAppsViewController: UICollectionViewController
         self.fetchAppIDs()
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
-
-        // Re-add the loopback pill to the navigation bar if
-        // viewWillDisappear removed it when another page was
-        // pushed, then re-evaluate its state below.
-        self.reattachLoopbackPillIfNeeded()
-
-        // Re-read the shared reachable state when this page comes
-        // back on top. The pill is a direct subview of the navigation
-        // bar, so it is NOT swapped out automatically when a page
-        // is pushed — viewWillDisappear removes it instead, and it
-        // is re-added here. Updates that arrived while another page
-        // was on top were skipped by setLoopbackPill's guard, so
-        // re-apply the current published state here.
-        self.applyConnectionConfigReachable()
-    }
-
-    override func viewWillDisappear(_ animated: Bool)
-    {
-        super.viewWillDisappear(animated)
-
-        // The pill is a direct subview of the navigation bar, so it
-        // would otherwise stay visible on pushed pages (App detail,
-        // App IDs). Remove it here; viewIsAppearing re-adds it on
-        // return. (Removing the view deactivates the stored centre
-        // constraints; they are re-activated on re-add.)
-        self.loopbackPillView?.removeFromSuperview()
-    }
-    
-    override func viewDidLayoutSubviews()
-    {
-        super.viewDidLayoutSubviews()
     }
 
     override func viewDidAppear(_ animated: Bool)
@@ -431,183 +347,6 @@ class MyAppsViewController: UICollectionViewController
         self.performCheckForUpdates()
     }
     
-    // MARK: - Loopback status pill (text form)
-
-    /// Builds the loopback status pill and pins it to the exact
-    /// centre of the navigation bar. The pill is a direct subview
-    /// of the bar, not a titleView: UIKit only centres a titleView
-    /// in the space between the leading and trailing bar-button
-    /// items, and this bar has two leading buttons (+ and escape)
-    /// and none trailing, so a titleView would sit right of true
-    /// centre. The empty titleView below only suppresses the
-    /// navigationItem.title text for display — the title itself is
-    /// kept, so pushed pages still show the 「‹ 应用」 back button.
-    /// A direct subview persists when another page is pushed, so
-    /// viewWillDisappear removes the pill and viewIsAppearing
-    /// re-adds it (see reattachLoopbackPillIfNeeded).
-    private func setupLoopbackTitleView()
-    {
-        let pill = UIView()
-        pill.translatesAutoresizingMaskIntoConstraints = false
-        pill.layer.cornerRadius = 12
-        pill.backgroundColor = LoopbackStatus.checking.color.withAlphaComponent(0.14)
-
-        let dot = UIView()
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        dot.layer.cornerRadius = 3
-        dot.backgroundColor = LoopbackStatus.checking.color
-
-        let pillLabel = UILabel()
-        pillLabel.text = LoopbackStatus.checking.text
-        pillLabel.font = UIFont.systemFont(ofSize: 11, weight: .semibold)
-        pillLabel.textColor = LoopbackStatus.checking.color
-        pillLabel.textAlignment = .center
-
-        let pillStack = UIStackView(arrangedSubviews: [dot, pillLabel])
-        pillStack.translatesAutoresizingMaskIntoConstraints = false
-        pillStack.axis = .horizontal
-        pillStack.spacing = 4
-        pillStack.alignment = .center
-        pill.addSubview(pillStack)
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 6),
-            dot.heightAnchor.constraint(equalToConstant: 6),
-            pillStack.leadingAnchor.constraint(equalTo: pill.leadingAnchor, constant: 8),
-            pillStack.trailingAnchor.constraint(equalTo: pill.trailingAnchor, constant: -8),
-            pillStack.topAnchor.constraint(equalTo: pill.topAnchor, constant: 4),
-            pillStack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4)
-        ])
-
-        // Tapping the pill re-reads the shared reachable state.
-        pill.isUserInteractionEnabled = true
-        pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
-
-        self.loopbackPillView = pill
-        self.loopbackPillDotView = dot
-        self.loopbackPillLabel = pillLabel
-        // Empty titleView: suppresses the "应用" title text in the
-        // bar while keeping navigationItem.title for the back button.
-        self.navigationItem.titleView = UIView()
-        self.attachLoopbackPillToNavigationBar()
-    }
-
-    /// Pins the pill to the navigation bar's own centre. The two
-    /// centre constraints are created once and stored, so they can
-    /// be re-activated after the pill is removed and re-added.
-    private func attachLoopbackPillToNavigationBar()
-    {
-        guard let pill = self.loopbackPillView,
-              let navBar = self.navigationController?.navigationBar else { return }
-        if pill.superview != navBar {
-            navBar.addSubview(pill)
-        }
-        if self.loopbackPillCenterConstraints.isEmpty {
-            self.loopbackPillCenterConstraints = [
-                pill.centerXAnchor.constraint(equalTo: navBar.centerXAnchor),
-                pill.centerYAnchor.constraint(equalTo: navBar.centerYAnchor)
-            ]
-        }
-        NSLayoutConstraint.activate(self.loopbackPillCenterConstraints)
-    }
-
-    /// Re-adds the pill to the navigation bar if viewWillDisappear
-    /// removed it (no-op while it is still attached).
-    private func reattachLoopbackPillIfNeeded()
-    {
-        guard let pill = self.loopbackPillView, pill.superview == nil else { return }
-        self.attachLoopbackPillToNavigationBar()
-    }
-
-    // Subscribe to every published input of Connection Config's
-    // "Reachable" row and re-derive the pill from the shared state
-    // on any change. @Published emits the current value on subscribe,
-    // so the pill also gets its initial state here.
-    private func startMirroringConnectionConfig()
-    {
-        let config = ConnectionConfig.shared
-        config.$useLocalVPN.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-        config.$overrideTunnelPeerIp.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-        config.$tunnelPeerIp.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-        config.$tunnelPeerReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-        config.$overrideTunnelPeerReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-        config.$remoteReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
-    }
-
-    // Derive the pill from the same published state Connection
-    // Config's "Reachable" row renders, using the row's own logic
-    // (ConnectionConfigView): local VPN with no override shows the
-    // auto-discovered peer's reachability — "N/A" (grey) while no
-    // peer has been discovered yet; a non-empty override shows the
-    // override peer's reachability; remote mode shows the remote
-    // server's reachability. Yes -> green, No -> red, N/A -> grey.
-    // The pill never probes anything itself, so it always agrees
-    // with Connection Config.
-    private func applyConnectionConfigReachable()
-    {
-        let config = ConnectionConfig.shared
-
-        let state: LoopbackStatus
-        if config.useLocalVPN {
-            if config.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                let hasDiscoveredPeer = config.tunnelPeerIp != nil && !config.tunnelPeerIp!.isEmpty
-                if !hasDiscoveredPeer {
-                    state = .checking
-                } else {
-                    state = config.tunnelPeerReachable ? .ready : .notReady
-                }
-            } else {
-                state = config.overrideTunnelPeerReachable ? .ready : .notReady
-            }
-        } else {
-            state = config.remoteReachable ? .ready : .notReady
-        }
-
-        self.setLoopbackPill(state)
-    }
-
-    @objc private func loopbackPillTapped()
-    {
-        // Tapping re-reads the shared reachable state (no probe).
-        // If Connection Config has published a new verdict since
-        // the pill last updated — e.g. while another page was on
-        // top — the tap picks it up; otherwise nothing changes,
-        // which is correct: the pill mirrors Config, nothing else.
-        self.applyConnectionConfigReachable()
-    }
-
-    private func setLoopbackPill(_ state: LoopbackStatus)
-    {
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-
-            // The pill belongs to the Apps tab only. It is a
-            // direct subview of the navigation bar, removed in
-            // viewWillDisappear, so it is only visible when this
-            // page is on top; skip the update otherwise and let
-            // viewIsAppearing re-evaluate on return.
-            guard self.navigationController?.topViewController == self else { return }
-            guard let pill = self.loopbackPillView, let dot = self.loopbackPillDotView, let label = self.loopbackPillLabel else { return }
-
-            // The pill text is fixed ("本地回环"); the colour
-            // carries the state, so compare colours for the pop.
-            let changed = label.textColor != state.color
-            label.text = state.text
-            label.textColor = state.color
-            dot.backgroundColor = state.color
-            pill.backgroundColor = state.color.withAlphaComponent(0.14)
-
-            // Pop on a real state change so a flip is noticeable.
-            guard changed else { return }
-            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-                pill.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
-            } completion: { _ in
-                UIView.animate(withDuration: 0.15, delay: 0.0, options: .curveEaseInOut) {
-                    pill.transform = .identity
-                }
-            }
-        }
-    }
-
     override func prepare(for segue: UIStoryboardSegue, sender: Any?)
     {
         guard let identifier = segue.identifier else { return }
