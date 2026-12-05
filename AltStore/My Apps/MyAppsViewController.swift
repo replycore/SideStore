@@ -59,6 +59,38 @@ class MyAppsViewController: UICollectionViewController
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
 
+    // Health indicator: the nav bar's right-hand verdict over
+    // the health check's six core statuses. Four states —
+    // unknown (orange exclamation), checking (spinner),
+    // healthy (green check), unhealthy (red cross) — evaluated
+    // once when this page appears and when the app returns to
+    // the foreground. The centred loopback pill stays as the
+    // persistent indicator; this one is the one-shot verdict.
+    private enum HealthIndicatorState
+    {
+        case unknown
+        case checking
+        case healthy
+        case unhealthy
+    }
+
+    private var healthIndicatorState: HealthIndicatorState = .unknown
+    {
+        didSet { self.renderHealthIndicator() }
+    }
+
+    private lazy var healthIndicatorItem: UIBarButtonItem = {
+        UIBarButtonItem(image: nil, style: .plain, target: self, action: #selector(MyAppsViewController.showHealthCheck(_:)))
+    }()
+
+    private lazy var healthSpinnerItem: UIBarButtonItem = {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.startAnimating()
+        return UIBarButtonItem(customView: spinner)
+    }()
+
+    private var healthCheckTask: Task<Void, Never>?
+
     // Loopback status pill shown centred in the navigation bar.
     // The text is intentionally fixed as 「本地回环」 — only the
     // dot and text colour change with the state (grey = checking,
@@ -116,6 +148,12 @@ class MyAppsViewController: UICollectionViewController
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didFetchSource(_:)), name: AppManager.didFetchSourceNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.appIDsViewControllerDidDismiss(_:)), name: AppIDsViewController.didDismissNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.healthCheckDidBecomeActive(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    deinit
+    {
+        self.healthCheckTask?.cancel()
     }
     
     override func viewDidLoad()
@@ -208,6 +246,10 @@ class MyAppsViewController: UICollectionViewController
         // minimuxer on every network-path change, and any change to
         // any input of the row re-derives the pill below.
         self.startMirroringConnectionConfig()
+
+        // Health indicator: starts undetermined (the orange
+        // exclamation); the first check runs on appear.
+        self.renderHealthIndicator()
         
         Task { @MainActor [weak self] in
             self?.activeTeam = try? await AuthManager.shared.getAuthenticatedTeam()
@@ -280,6 +322,96 @@ class MyAppsViewController: UICollectionViewController
         }
 
         self.autoCheckForUpdatesIfNeeded()
+
+        self.refreshHealthIndicator()
+    }
+
+    // MARK: - Health indicator
+
+    private func renderHealthIndicator()
+    {
+        #if !os(tvOS)
+        switch self.healthIndicatorState
+        {
+        case .checking:
+            self.navigationItem.rightBarButtonItem = self.healthSpinnerItem
+
+        case .unknown:
+            self.showHealthSymbol("exclamationmark.circle.fill", tint: .systemOrange)
+
+        case .healthy:
+            self.showHealthSymbol("checkmark.circle.fill", tint: .systemGreen)
+
+        case .unhealthy:
+            self.showHealthSymbol("xmark.circle.fill", tint: .systemRed)
+        }
+        #endif
+    }
+
+    private func showHealthSymbol(_ name: String, tint: UIColor)
+    {
+        // Sized like the bar's own system items (the Add
+        // button opposite it), so the two ends of the bar
+        // read as one family.
+        let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+        self.healthIndicatorItem.image = UIImage(systemName: name, withConfiguration: configuration)
+        self.healthIndicatorItem.tintColor = tint
+        self.navigationItem.rightBarButtonItem = self.healthIndicatorItem
+    }
+
+    /// Runs one health evaluation (the same single pass
+    /// the health check page opens with) and lands the
+    /// indicator on its verdict. A check already in
+    /// flight is left to finish.
+    private func refreshHealthIndicator()
+    {
+        #if !os(tvOS)
+        guard self.healthCheckTask == nil else { return }
+
+        self.healthIndicatorState = .checking
+        self.healthCheckTask = Task { @MainActor [weak self] in
+            let verdict = await HealthCheckViewModel().evaluateOverallHealth()
+            guard let self else { return }
+
+            self.healthCheckTask = nil
+            switch verdict
+            {
+            case .some(true):
+                self.healthIndicatorState = .healthy
+
+            case .some(false):
+                self.healthIndicatorState = .unhealthy
+
+            case .none:
+                self.healthIndicatorState = .unknown
+            }
+        }
+        #endif
+    }
+
+    @objc private func healthCheckDidBecomeActive(_ notification: Notification)
+    {
+        // Returning to the foreground does not re-appear
+        // this page, so re-check here — but only while it
+        // is actually on screen.
+        guard self.viewIfLoaded?.window != nil else { return }
+        self.refreshHealthIndicator()
+    }
+
+    @IBAction func showHealthCheck(_ sender: UIBarButtonItem)
+    {
+        #if !os(tvOS)
+        // Same presentation the Settings page uses: the
+        // health check view pushed on the current stack.
+        let vc = UIHostingController(rootView: HealthCheckView())
+
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithDefaultBackground()
+        vc.navigationItem.scrollEdgeAppearance = appearance
+        vc.navigationItem.standardAppearance = appearance
+
+        self.navigationController?.pushViewController(vc, animated: true)
+        #endif
     }
 
     private static let lastUpdateCheckKey = "vaeann.lastUpdateCheckDate"

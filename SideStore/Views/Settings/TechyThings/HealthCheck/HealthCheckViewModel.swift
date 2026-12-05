@@ -174,6 +174,23 @@ final class HealthCheckViewModel: ObservableObject {
         }
     }
 
+    /// One-shot overall verdict for the My Apps health
+    /// indicator: runs the same single diagnostic pass this
+    /// page opens with, then reduces the six core statuses
+    /// the way the page's rows read. Any failure is
+    /// unhealthy; a ready muxer with no failures is healthy;
+    /// anything else (muxer not started, pairing not loaded
+    /// — the all-unknown table) stays undetermined.
+    func evaluateOverallHealth() async -> Bool? {
+        let metrics = await self.fetchMetrics()
+        let status = self.computeStatuses(metrics)
+        let statuses: [Bool?] = [status.netSat, status.vpnSat, status.ipsecSat,
+                                 status.pingSat, status.pairingSat, status.ddiSat]
+        if statuses.contains(where: { $0 == false }) { return false }
+        if case .success = metrics.readyResult { return true }
+        return nil
+    }
+
     @MainActor
     private func updateNetworkState() {
         let network = minimuxer.network
@@ -184,7 +201,13 @@ final class HealthCheckViewModel: ObservableObject {
         self.isUTunAvailable = network.isUTunAvailable
         self.isIKEv2IPSecAvailable = network.isIKEv2IPSecAvailable
         self.availableInterfaces = network.activeInterfaces
-        self.networkSatisfied = network.isWifiSatisfied
+        // "Network Connectivity" means a path to the device
+        // exists — Wi-Fi, or the loopback the device is
+        // reachable over (isPingSuccessful is the latest
+        // device-reachability probe). Judging it by Wi-Fi
+        // alone would show red on cellular even with the
+        // loopback up.
+        self.networkSatisfied = network.isWifiSatisfied || self.isPingSuccessful
         if self.connectionMode == .localVPN {
             self.vpnSatisfied = network.isUTunAvailable
             if !self.isRPPairing {
@@ -205,10 +228,31 @@ final class HealthCheckViewModel: ObservableObject {
     nonisolated private func computeStatuses(
         _ m: HealthCheckMetrics
     ) -> CoreRequirementStatuses {
-        let netSat = m.wifi
+        // "Network Connectivity" means a path to the device
+        // exists — Wi-Fi, or the loopback the device is
+        // reachable over. pingSuccess is the TCP probe to the
+        // tunnel peer (10.7.0.1, or the override), the same
+        // signal as the loopback pill's tunnel-peer reachability.
+        // Judging it by Wi-Fi alone would show red on
+        // cellular even with the loopback up.
+        let netSat = m.wifi || m.pingSuccess
         let vpnSat = m.utun
         let isRp = m.protocolStr == "Remote Pairing"
-        let ipsecSat = isRp ? nil : m.ipsec
+        // IPSec/IKEv2 is only required on iOS 26.4+ (see
+        // MinimuxerImpl.isReady, which gates the failure on
+        // 26.4) and the detail page hides the row below 26.4,
+        // so leave it unknown there instead of failing:
+        // isIKEv2IPSecAvailable is just an interface scan and
+        // is false whenever no ipsec interface exists, which
+        // is the normal state below 26.4.
+        let ipsecSat: Bool?
+        if isRp {
+            ipsecSat = nil
+        } else if #available(iOS 26.4, *) {
+            ipsecSat = m.ipsec
+        } else {
+            ipsecSat = nil
+        }
 
         switch m.readyResult {
         case .success:
