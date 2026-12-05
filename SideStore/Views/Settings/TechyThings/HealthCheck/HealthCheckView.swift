@@ -9,6 +9,20 @@
 import SwiftUI
 import Minimuxer
 
+/// Localized string from the bundle that owns this file's code.
+/// `Text(String)` renders verbatim: a `String` value never goes through
+/// `Localizable.strings`, so every row title/subtitle passed as `String`
+/// showed English even though all keys exist in `zh-Hans.lproj`
+/// (e.g. "Cellular Data" = "蜂窝数据"). Resolving explicitly here fixes
+/// the whole page, not just one row. `Bundle(for:)` is the SideStore
+/// bundle both standalone and when SideStore runs as a LiveContainer
+/// guest framework, so this does not depend on which bundle is main.
+/// (HealthCheckViewModel is used because `Bundle(for:)` needs a class;
+/// it lives in the same target/bundle as this view.)
+private func healthCheckLocalized(_ key: String) -> String {
+    NSLocalizedString(key, tableName: nil, bundle: Bundle(for: HealthCheckViewModel.self), value: key, comment: "")
+}
+
 struct HealthCheckView: View {
     @StateObject private var viewModel = HealthCheckViewModel()
     
@@ -17,7 +31,7 @@ struct HealthCheckView: View {
             // Section 1: Connection Status Header
             Section {
                 VStack(spacing: 12) {
-                    if let result = viewModel.minimuxerReadyResult {
+                    if let result = viewModel.bannerReadyResult {
                         switch result {
                         case .success:
                             Image(systemName: "checkmark.circle.fill")
@@ -56,23 +70,23 @@ struct HealthCheckView: View {
             // Section 2: Core Dependencies
             Section(header: Text("Core Requirements")) {
                 DependencyRow(
-                    title: "Network Connectivity",
-                    subtitle: viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : ((viewModel.isCellularSatisfied || viewModel.isPingSuccessful) ? "Cellular Data" : "No Connection")),
+                    title: healthCheckLocalized("Network Connectivity"),
+                    subtitle: healthCheckLocalized(viewModel.networkSatisfied == nil ? "Unknown" : (viewModel.isWifiSatisfied ? "Wi-Fi Active" : ((viewModel.isCellularSatisfied || viewModel.isPingSuccessful) ? "Cellular Data" : "No Connection"))),
                     isSatisfied: viewModel.networkSatisfied
                 )
                 
                 if viewModel.connectionMode == .localVPN {
                     DependencyRow(
-                        title: "VPN Tunnel (utun)",
-                        subtitle: viewModel.vpnSatisfied == nil ? "Unknown" : (viewModel.isUTunAvailable ? "Connected" : "Disconnected"),
+                        title: healthCheckLocalized("VPN Tunnel (utun)"),
+                        subtitle: healthCheckLocalized(viewModel.vpnSatisfied == nil ? "Unknown" : (viewModel.isUTunAvailable ? "Connected" : "Disconnected")),
                         isSatisfied: viewModel.vpnSatisfied
                     )
                     
                     if !viewModel.isRPPairing {
                         if #available(iOS 26.4, *) {
                             DependencyRow(
-                                title: "IPSec/IKEv2 Tunnel",
-                                subtitle: viewModel.ipsecSatisfied == nil ? "Unknown" : (viewModel.isIKEv2IPSecAvailable ? "Connected" : "Disconnected"),
+                                title: healthCheckLocalized("IPSec/IKEv2 Tunnel"),
+                                subtitle: healthCheckLocalized(viewModel.ipsecSatisfied == nil ? "Unknown" : (viewModel.isIKEv2IPSecAvailable ? "Connected" : "Disconnected")),
                                 isSatisfied: viewModel.ipsecSatisfied
                             )
                         }
@@ -80,14 +94,14 @@ struct HealthCheckView: View {
                 }
                 
                 DependencyRow(
-                    title: "Device Reachability (Ping)",
-                    subtitle: viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable"),
+                    title: healthCheckLocalized("Device Reachability (Ping)"),
+                    subtitle: healthCheckLocalized(viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable")),
                     isSatisfied: viewModel.pingSatisfied
                 )
                 
                 DependencyRow(
-                    title: "Pairing file",
-                    subtitle: viewModel.isPairingFileVerified ? "Verified" : (viewModel.isPairingFileLoaded ? "Loaded (Connection down)" : "Unverified / Missing"),
+                    title: healthCheckLocalized("Pairing file"),
+                    subtitle: healthCheckLocalized(viewModel.isPairingFileVerified ? "Verified" : (viewModel.isPairingFileLoaded ? "Loaded (Connection down)" : "Unverified / Missing")),
                     isSatisfied: viewModel.pairingSatisfied
                 )
             }
@@ -95,8 +109,8 @@ struct HealthCheckView: View {
             // Section 3: JIT Dependencies
             Section(header: Text("JIT Requirements")) {
                 DependencyRow(
-                    title: "Developer Disk Image (DDI)",
-                    subtitle: viewModel.isDDIMounted ? "Mounted" : "Not Mounted (JIT unavailable)",
+                    title: healthCheckLocalized("Developer Disk Image (DDI)"),
+                    subtitle: healthCheckLocalized(viewModel.isDDIMounted ? "Mounted" : "Not Mounted (JIT unavailable)"),
                     isSatisfied: viewModel.ddiSatisfied,
                     isOptional: true
                 )
@@ -105,32 +119,32 @@ struct HealthCheckView: View {
             // Section 4: Connection Configuration
             Section(header: Text("Connection Configuration")) {
                 HStack {
-                    Text("Connection Mode")
+                    Text(healthCheckLocalized("Connection Mode"))
                     Spacer()
-                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Remote Server")
+                    Text(viewModel.connectionMode == .localVPN ? healthCheckLocalized("Local VPN") : healthCheckLocalized("Remote Server"))
                         .foregroundColor(.secondary)
                 }
                 
                 if viewModel.connectionMode == .localVPN {
-                    ConfigRow(label: "Tunnel Iface IP", value: viewModel.tunnelIfaceIp)
-                    ConfigRow(label: "Tunnel Peer IP", value: viewModel.tunnelPeerIp)
-                    ConfigRow(label: "Override Peer IP", value: viewModel.overrideTunnelPeerIp.isEmpty ? nil : viewModel.overrideTunnelPeerIp)
+                    ConfigRow(label: healthCheckLocalized("Tunnel Iface IP"), value: viewModel.tunnelIfaceIp)
+                    ConfigRow(label: healthCheckLocalized("Tunnel Peer IP"), value: viewModel.tunnelPeerIp)
+                    ConfigRow(label: healthCheckLocalized("Override Peer IP"), value: viewModel.overrideTunnelPeerIp.isEmpty ? nil : viewModel.overrideTunnelPeerIp)
                     HStack {
-                        Text("Override Status")
+                        Text(healthCheckLocalized("Override Status"))
                         Spacer()
-                        Text(viewModel.overrideTunnelPeerEffective ? "Active" : "Inactive")
+                        Text(viewModel.overrideTunnelPeerEffective ? healthCheckLocalized("Active") : healthCheckLocalized("Inactive"))
                             .foregroundColor(viewModel.overrideTunnelPeerEffective ? .green : .secondary)
                     }
                     HStack {
-                        Text("Active Protocol")
+                        Text(healthCheckLocalized("Active Protocol"))
                         Spacer()
                         Text(viewModel.activeProtocol)
                             .foregroundColor(.secondary)
                     }
                 } else {
-                    ConfigRow(label: "Remote Endpoint IP", value: viewModel.remoteServerIp.isEmpty ? nil : viewModel.remoteServerIp)
+                    ConfigRow(label: healthCheckLocalized("Remote Endpoint IP"), value: viewModel.remoteServerIp.isEmpty ? nil : viewModel.remoteServerIp)
                     HStack {
-                        Text("Active Protocol")
+                        Text(healthCheckLocalized("Active Protocol"))
                         Spacer()
                         Text(viewModel.activeProtocol)
                             .foregroundColor(.secondary)
@@ -253,7 +267,7 @@ struct InterfaceRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Iface:")
+                Text(healthCheckLocalized("Iface:"))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .frame(width: 36, alignment: .leading)
@@ -275,7 +289,7 @@ struct InterfaceRow: View {
             .padding(.bottom, 2)
             
             HStack(alignment: .top, spacing: 8) {
-                Text("IPv4:")
+                Text(healthCheckLocalized("IPv4:"))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .frame(width: 36, alignment: .leading)
@@ -292,7 +306,7 @@ struct InterfaceRow: View {
             }
             
             HStack(alignment: .top, spacing: 8) {
-                Text("IPv6:")
+                Text(healthCheckLocalized("IPv6:"))
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .frame(width: 36, alignment: .leading)

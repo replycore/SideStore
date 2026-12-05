@@ -60,6 +60,12 @@ final class HealthCheckViewModel: ObservableObject {
     @Published var ddiSatisfied: Bool? = nil
     
     @Published var minimuxerReadyResult: Result<Bool, MinimuxerError>? = nil
+    /// Banner verdict derived from `minimuxerReadyResult`: a lone transient
+    /// `.fetchUDID` failure is downgraded to success when the pairing file
+    /// is loaded and the device answered the TCP probe in the same pass
+    /// (see `bannerResult(for:pairingLoaded:pingSuccess:)`). The raw
+    /// result above is kept for diagnostics.
+    @Published var bannerReadyResult: Result<Bool, MinimuxerError>? = nil
     @Published var availableInterfaces: [LocalInterfaceInfo] = []
 
     struct HealthCheckMetrics {
@@ -128,13 +134,22 @@ final class HealthCheckViewModel: ObservableObject {
         }
         
         let ddi = (try? await minimuxer.core.isDDIMounted()) ?? false
-        let pairingVerified = (try? await fetchUDID(forceLive: true)) != nil
+        // The live UDID handshake (lockdownd connect + start session +
+        // GetValue over the device socket) flakes transiently on cellular
+        // even while the bare TCP probe to the same peer succeeds, so a
+        // single attempt would mark pairing unverified on a transient
+        // socket I/O error. Retry it before giving up.
+        let pairingVerified = await fetchUDIDWithRetry()
         let isRpPairing = minimuxer.core.pairingFileType == .rppairing
         let isPairingLoaded = minimuxer.core.isPairingFileLoaded
         // Readiness here is loopback-only, like everywhere else:
         // Wi-Fi is not part of the verdict, only whether the
         // loopback is actually reachable.
-        let readyResult = await minimuxer.core.isReady(withNetworkCheck: false, withDDIMountCheck: true)
+        // `isReady` runs its own live UDID handshake internally, so the
+        // same transient failure can sink the whole verdict there too:
+        // retry only a `.fetchUDID` transport failure, never a real
+        // verdict (.invalidPairing / .invalidVPN / .noDevice ...).
+        let readyResult = await isReadyWithRetry()
         let scanned = minimuxer.network.activeInterfaces
         // Cellular data is up when a pdp* interface is active
         // (LocalInterfaceType maps pdp* to .cellular). There is
@@ -152,6 +167,58 @@ final class HealthCheckViewModel: ObservableObject {
             ddi: ddi, pairingVerified: pairingVerified, isRpPairing: isRpPairing, isPairingLoaded: isPairingLoaded,
             readyResult: readyResult, scanned: scanned
         )
+    }
+
+    /// Live UDID probe with bounded retries. `fetchUDID(forceLive:)` is a
+    /// full lockdownd handshake (connect + start session + GetValue) over
+    /// the device socket, so on cellular it can fail transiently with a
+    /// socket I/O error while the bare TCP probe still succeeds. The probe
+    /// is read-only, so retrying a genuine failure only costs ~2 s.
+    nonisolated private func fetchUDIDWithRetry(attempts: Int = 3) async -> Bool {
+        for attempt in 1...attempts {
+            if (try? await fetchUDID(forceLive: true)) != nil {
+                return true
+            }
+            if attempt < attempts {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+        return false
+    }
+
+    /// `isReady` with bounded retries for a transient UDID-transport
+    /// failure only. A `.fetchUDID` error means the lockdownd socket I/O
+    /// failed mid-handshake; pairing errors surface as `.invalidPairing`
+    /// and VPN drops as `.invalidVPN`, so retrying here can never mask a
+    /// real pairing or VPN verdict.
+    nonisolated private func isReadyWithRetry(attempts: Int = 3) async -> Result<Bool, MinimuxerError> {
+        var last = await minimuxer.core.isReady(withNetworkCheck: false, withDDIMountCheck: true)
+        var attempt = 1
+        while case .failure(.fetchUDID) = last, attempt < attempts {
+            attempt += 1
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            last = await minimuxer.core.isReady(withNetworkCheck: false, withDDIMountCheck: true)
+        }
+        return last
+    }
+
+    /// Banner verdict derived from the raw readiness result. A lone
+    /// `.fetchUDID` failure after retries is a transient transport
+    /// failure of the live UDID handshake, not a broken pairing or VPN
+    /// (those surface as `.invalidPairing` / `.invalidVPN` and are never
+    /// downgraded). When the pairing file is loaded and the device
+    /// answered the TCP probe in the same pass, the page stays green and
+    /// only the pairing row shows unknown; the raw error stays in
+    /// `minimuxerReadyResult` for diagnostics.
+    nonisolated static func bannerResult(
+        for readyResult: Result<Bool, MinimuxerError>,
+        pairingLoaded: Bool,
+        pingSuccess: Bool
+    ) -> Result<Bool, MinimuxerError> {
+        if case .failure(.fetchUDID) = readyResult, pairingLoaded, pingSuccess {
+            return .success(true)
+        }
+        return readyResult
     }
 
     func observeMetrics() async {
@@ -293,6 +360,12 @@ final class HealthCheckViewModel: ObservableObject {
             case .invalidPairing:
                 pairingSat = false
                 ddiSat = nil
+            case .fetchUDID:
+                // Transient UDID-transport failure (see `bannerResult`):
+                // the pairing file is loaded and the live check just
+                // could not complete — keep pairing unknown, not failed.
+                // `pairingSat` is already nil here when loaded.
+                pairingSat = nil
             case .mount:
                 ddiSat = false
             case .muxerNotListening:
@@ -341,6 +414,7 @@ final class HealthCheckViewModel: ObservableObject {
         self.ddiSatisfied = status.ddiSat
         
         self.minimuxerReadyResult = metrics.readyResult
+        self.bannerReadyResult = Self.bannerResult(for: metrics.readyResult, pairingLoaded: metrics.isPairingLoaded, pingSuccess: metrics.pingSuccess)
         self.availableInterfaces = metrics.scanned
     }
 }

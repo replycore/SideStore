@@ -465,7 +465,7 @@ struct RefreshAllAppsWorkflowIntent: AppIntent
         var body: String
         if tally.failedCount == 0
         {
-            title = "WiFi续签已完成"
+            title = "WiFi续签完成"
             body = "成功 \(tally.succeededCount) 个"
             if let earliestExpiration = tally.earliestExpirationDate
             {
@@ -489,7 +489,7 @@ struct RefreshAllAppsWorkflowIntent: AppIntent
     /// 名单为空时的收尾通知，与蜂窝的空名单口径一致。
     private static func postEmptyCompletionNotice(nonce: String?)
     {
-        CellularWorkflowCoordinator.postCompletionNotification(title: "WiFi续签已完成", body: "没有可刷新的应用",
+        CellularWorkflowCoordinator.postCompletionNotification(title: "WiFi续签完成", body: "没有可刷新的应用",
                                                                identifier: completionNoticeIdentifier(nonce: nonce),
                                                                isFailure: false)
     }
