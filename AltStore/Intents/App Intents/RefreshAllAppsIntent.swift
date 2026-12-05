@@ -135,7 +135,15 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     
     init()
     {
-        self.init(presentsNotifications: false)
+        // Arm the finished notification from the start, so a refresh
+        // that completes within the ~20s early-return deadline still
+        // posts the completion notification (success count + earliest
+        // expiry, subject to the master renewal-notification switch
+        // and modes in RenewalNotificationPolicy). Previously this was
+        // false and only the timeout branch armed it, so a fast
+        // Shortcuts refresh showed only the dialog and never notified.
+        // The widget intent already constructs with true.
+        self.init(presentsNotifications: true)
     }
     
     func perform() async throws -> some IntentResult & ProvidesDialog
