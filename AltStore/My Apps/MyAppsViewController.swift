@@ -59,20 +59,18 @@ class MyAppsViewController: UICollectionViewController
     private var didChangeActiveApps = false
     private var previousInactiveAppsCount = 0
 
-    // Loopback status pill (text form) shown in the top bar next to
-    // the centred 「应用」 title. State strings and colours in one
-    // place — adjust the wording here.
+    // Loopback status pill shown centred in the navigation bar.
+    // The text is intentionally fixed as 「本地回环」 — only the
+    // dot and text colour change with the state (grey = checking,
+    // green = ready, red = not ready). Never show state words here.
     private enum LoopbackStatus {
         case checking
         case ready
         case notReady
 
         var text: String {
-            switch self {
-            case .checking: return "检测中…"
-            case .ready: return "回环正常"
-            case .notReady: return "回环异常"
-            }
+            // Fixed text for every state; the colour carries the state.
+            return "本地回环"
         }
 
         var color: UIColor {
@@ -86,6 +84,13 @@ class MyAppsViewController: UICollectionViewController
     private var loopbackPillView: UIView?
     private var loopbackPillDotView: UIView?
     private var loopbackPillLabel: UILabel?
+    // Centre constraints pinning the pill to the navigation bar
+    // itself (see attachLoopbackPillToNavigationBar). Stored so
+    // they can be re-activated after the pill is removed and
+    // re-added; removing the view deactivates constraints that
+    // reference the bar, while the pill's internal constraints
+    // survive.
+    private var loopbackPillCenterConstraints: [NSLayoutConstraint] = []
 
     private var _imagePickerInstalledApp: InstalledApp?
     private var _viewDidAppear = false
@@ -197,23 +202,24 @@ class MyAppsViewController: UICollectionViewController
         if minimuxerStatusCheckTask == nil {
             minimuxerStatusCheckTask = Task {
                 self.setLoopbackChecking()
-                let status = await isMinimuxerReady()
-                self.updateLoopbackStatus(isReady: status.isSuccess)
+                let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
+                self.updateLoopbackStatus(isReady: ready)
                 // Listen to subsequent updates reactively. The
                 // publisher emission is only a "something changed"
                 // trigger: its verdict is Wi-Fi-gated, so on
                 // cellular it reports failure even when the
                 // loopback is fine. Never trust it — always
-                // re-check with isMinimuxerReady(), which only
-                // tests the loopback, so the pill reflects
-                // loopback reachability, not Wi-Fi. A real
-                // failure (no utun, no pairing, device
+                // re-check with isLoopbackReady(), which polls the
+                // loopback for up to 2.5 s instead of taking a
+                // single-shot sample, so a transient probe failure
+                // at the sample instant does not stick the pill
+                // red. A real failure (no utun, no pairing, device
                 // unreachable) still shows red.
                 for await _ in minimuxerStatusPublisher.values {
                     guard !Task.isCancelled else { break }
                     self.setLoopbackChecking()
-                    let status = await isMinimuxerReady()
-                    self.updateLoopbackStatus(isReady: status.isSuccess)
+                    let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
+                    self.updateLoopbackStatus(isReady: ready)
                 }
             }
         }
@@ -245,16 +251,34 @@ class MyAppsViewController: UICollectionViewController
         
         self.previousInactiveAppsCount = self.inactiveAppsDataSource.itemCount
 
+        // Re-add the loopback pill to the navigation bar if
+        // viewWillDisappear removed it when another page was
+        // pushed, then re-evaluate its state below.
+        self.reattachLoopbackPillIfNeeded()
+
         // Re-evaluate the loopback pill when this page comes back
-        // on top. The pill lives in this page's titleView, so the
-        // navigation bar swaps it out automatically when a page is
-        // pushed — it cannot leak onto another page.
+        // on top. The pill is a direct subview of the navigation
+        // bar, so it is NOT swapped out automatically when a page
+        // is pushed — viewWillDisappear removes it instead, and it
+        // is re-added here.
         Task { @MainActor [weak self] in
             guard let self = self else { return }
             self.setLoopbackChecking()
-            let status = await isMinimuxerReady()
-            self.updateLoopbackStatus(isReady: status.isSuccess)
+            let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
+            self.updateLoopbackStatus(isReady: ready)
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool)
+    {
+        super.viewWillDisappear(animated)
+
+        // The pill is a direct subview of the navigation bar, so it
+        // would otherwise stay visible on pushed pages (App detail,
+        // App IDs). Remove it here; viewIsAppearing re-adds it on
+        // return. (Removing the view deactivates the stored centre
+        // constraints; they are re-activated on re-add.)
+        self.loopbackPillView?.removeFromSuperview()
     }
     
     override func viewDidLayoutSubviews()
@@ -295,22 +319,20 @@ class MyAppsViewController: UICollectionViewController
     
     // MARK: - Loopback status pill (text form)
 
-    /// Builds the centred titleView: the 「应用」 title plus the
-    /// loopback status pill next to it. The titleView belongs to
-    /// this page's navigationItem, so the navigation bar swaps it
-    /// out automatically when a page is pushed — the pill can never
-    /// leak onto another page. (The old dot was attached to the
-    /// large-title view, which is why it vanished when the bar
-    /// collapsed to the compact title; largeTitleDisplayMode is
-    /// .never now, so there is no large title at all.)
+    /// Builds the loopback status pill and pins it to the exact
+    /// centre of the navigation bar. The pill is a direct subview
+    /// of the bar, not a titleView: UIKit only centres a titleView
+    /// in the space between the leading and trailing bar-button
+    /// items, and this bar has two leading buttons (+ and escape)
+    /// and none trailing, so a titleView would sit right of true
+    /// centre. The empty titleView below only suppresses the
+    /// navigationItem.title text for display — the title itself is
+    /// kept, so pushed pages still show the 「‹ 应用」 back button.
+    /// A direct subview persists when another page is pushed, so
+    /// viewWillDisappear removes the pill and viewIsAppearing
+    /// re-adds it (see reattachLoopbackPillIfNeeded).
     private func setupLoopbackTitleView()
     {
-        let titleLabel = UILabel()
-        titleLabel.text = "应用"
-        titleLabel.font = UIFont.systemFont(ofSize: 17, weight: .semibold)
-        titleLabel.textColor = .label
-        titleLabel.textAlignment = .center
-
         let pill = UIView()
         pill.translatesAutoresizingMaskIntoConstraints = false
         pill.layer.cornerRadius = 12
@@ -346,15 +368,40 @@ class MyAppsViewController: UICollectionViewController
         pill.isUserInteractionEnabled = true
         pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
 
-        let titleStack = UIStackView(arrangedSubviews: [titleLabel, pill])
-        titleStack.axis = .horizontal
-        titleStack.spacing = 8
-        titleStack.alignment = .center
-
         self.loopbackPillView = pill
         self.loopbackPillDotView = dot
         self.loopbackPillLabel = pillLabel
-        self.navigationItem.titleView = titleStack
+        // Empty titleView: suppresses the "应用" title text in the
+        // bar while keeping navigationItem.title for the back button.
+        self.navigationItem.titleView = UIView()
+        self.attachLoopbackPillToNavigationBar()
+    }
+
+    /// Pins the pill to the navigation bar's own centre. The two
+    /// centre constraints are created once and stored, so they can
+    /// be re-activated after the pill is removed and re-added.
+    private func attachLoopbackPillToNavigationBar()
+    {
+        guard let pill = self.loopbackPillView,
+              let navBar = self.navigationController?.navigationBar else { return }
+        if pill.superview != navBar {
+            navBar.addSubview(pill)
+        }
+        if self.loopbackPillCenterConstraints.isEmpty {
+            self.loopbackPillCenterConstraints = [
+                pill.centerXAnchor.constraint(equalTo: navBar.centerXAnchor),
+                pill.centerYAnchor.constraint(equalTo: navBar.centerYAnchor)
+            ]
+        }
+        NSLayoutConstraint.activate(self.loopbackPillCenterConstraints)
+    }
+
+    /// Re-adds the pill to the navigation bar if viewWillDisappear
+    /// removed it (no-op while it is still attached).
+    private func reattachLoopbackPillIfNeeded()
+    {
+        guard let pill = self.loopbackPillView, pill.superview == nil else { return }
+        self.attachLoopbackPillToNavigationBar()
     }
 
     @objc private func loopbackPillTapped()
@@ -362,8 +409,8 @@ class MyAppsViewController: UICollectionViewController
         Task { [weak self] in
             guard let self = self else { return }
             self.setLoopbackChecking()
-            let status = await isMinimuxerReady()
-            self.updateLoopbackStatus(isReady: status.isSuccess)
+            let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
+            self.updateLoopbackStatus(isReady: ready)
         }
     }
 
@@ -382,14 +429,17 @@ class MyAppsViewController: UICollectionViewController
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
 
-            // The pill belongs to the Apps tab only. It lives in
-            // this page's titleView, so it is only visible when
-            // this page is on top; skip the update otherwise and
-            // let viewIsAppearing re-evaluate on return.
+            // The pill belongs to the Apps tab only. It is a
+            // direct subview of the navigation bar, removed in
+            // viewWillDisappear, so it is only visible when this
+            // page is on top; skip the update otherwise and let
+            // viewIsAppearing re-evaluate on return.
             guard self.navigationController?.topViewController == self else { return }
             guard let pill = self.loopbackPillView, let dot = self.loopbackPillDotView, let label = self.loopbackPillLabel else { return }
 
-            let changed = label.text != state.text
+            // The pill text is fixed ("本地回环"); the colour
+            // carries the state, so compare colours for the pop.
+            let changed = label.textColor != state.color
             label.text = state.text
             label.textColor = state.color
             dot.backgroundColor = state.color
