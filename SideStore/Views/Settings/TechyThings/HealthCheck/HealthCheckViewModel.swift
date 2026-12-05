@@ -117,7 +117,13 @@ final class HealthCheckViewModel: ObservableObject {
         }
         
         let targetIp = mode == .localVPN ? (overrideTunnelPeerEffective ? overrideTunnelPeerIp : (ConnectionConfig.shared.tunnelPeerIp ?? "")) : remoteServerIp
-        let pingSuccess = !targetIp.isEmpty && await minimuxer.core.testDeviceConnection(ifaddr: targetIp)
+        // await cannot sit to the right of &&, so check emptiness first.
+        let pingSuccess: Bool
+        if targetIp.isEmpty {
+            pingSuccess = false
+        } else {
+            pingSuccess = await minimuxer.core.testDeviceConnection(ifaddr: targetIp)
+        }
         
         let ddi = (try? await minimuxer.core.isDDIMounted()) ?? false
         let pairingVerified = (try? await fetchUDID(forceLive: true)) != nil
