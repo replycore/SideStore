@@ -63,6 +63,9 @@ class MyAppsViewController: UICollectionViewController
     // The text is intentionally fixed as 「本地回环」 — only the
     // dot and text colour change with the state (grey = checking,
     // green = ready, red = not ready). Never show state words here.
+    // The state mirrors Connection Config's Reachable row (see
+    // applyConnectionConfigReachable); the pill runs no detection
+    // of its own, so it always agrees with Connection Config.
     private enum LoopbackStatus {
         case checking
         case ready
@@ -96,7 +99,10 @@ class MyAppsViewController: UICollectionViewController
     private var _viewDidAppear = false
     private var pendingImportURL: URL?
     
-    private var minimuxerStatusCheckTask: Task<Void, Never>?
+    // Subscriptions mirroring Connection Config's reachable state
+    // into the pill (see applyConnectionConfigReachable). Stored
+    // here so they live as long as this controller.
+    private var connectionConfigCancellables = Set<AnyCancellable>()
     
     // Cache
     private var cachedUpdateSizes = [String: CGSize]()
@@ -110,12 +116,6 @@ class MyAppsViewController: UICollectionViewController
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didFetchSource(_:)), name: AppManager.didFetchSourceNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.appIDsViewControllerDidDismiss(_:)), name: AppIDsViewController.didDismissNotification, object: nil)
-    }
-    
-    deinit {
-        if !(minimuxerStatusCheckTask?.isCancelled == true) {
-            minimuxerStatusCheckTask?.cancel()
-        }
     }
     
     override func viewDidLoad()
@@ -199,30 +199,15 @@ class MyAppsViewController: UICollectionViewController
         
         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didChangeAppIcon(_:)), name: UIApplication.didChangeAppIconNotification, object: nil)
         
-        if minimuxerStatusCheckTask == nil {
-            minimuxerStatusCheckTask = Task {
-                self.setLoopbackChecking()
-                let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
-                self.updateLoopbackStatus(isReady: ready)
-                // Listen to subsequent updates reactively. The
-                // publisher emission is only a "something changed"
-                // trigger: its verdict is Wi-Fi-gated, so on
-                // cellular it reports failure even when the
-                // loopback is fine. Never trust it — always
-                // re-check with isLoopbackReady(), which polls the
-                // loopback for up to 2.5 s instead of taking a
-                // single-shot sample, so a transient probe failure
-                // at the sample instant does not stick the pill
-                // red. A real failure (no utun, no pairing, device
-                // unreachable) still shows red.
-                for await _ in minimuxerStatusPublisher.values {
-                    guard !Task.isCancelled else { break }
-                    self.setLoopbackChecking()
-                    let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
-                    self.updateLoopbackStatus(isReady: ready)
-                }
-            }
-        }
+        // Mirror Connection Config's reachable state into the pill.
+        // The pill reads the same published state the Connection
+        // Config "Reachable" row renders (ConnectionConfig.shared),
+        // so the two can never disagree. It runs no detection of
+        // its own: no loopback probe, no minimuxer status
+        // subscription — the reachable flags are published by the
+        // minimuxer on every network-path change, and any change to
+        // any input of the row re-derives the pill below.
+        self.startMirroringConnectionConfig()
         
         Task { @MainActor [weak self] in
             self?.activeTeam = try? await AuthManager.shared.getAuthenticatedTeam()
@@ -256,17 +241,14 @@ class MyAppsViewController: UICollectionViewController
         // pushed, then re-evaluate its state below.
         self.reattachLoopbackPillIfNeeded()
 
-        // Re-evaluate the loopback pill when this page comes back
-        // on top. The pill is a direct subview of the navigation
+        // Re-read the shared reachable state when this page comes
+        // back on top. The pill is a direct subview of the navigation
         // bar, so it is NOT swapped out automatically when a page
         // is pushed — viewWillDisappear removes it instead, and it
-        // is re-added here.
-        Task { @MainActor [weak self] in
-            guard let self = self else { return }
-            self.setLoopbackChecking()
-            let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
-            self.updateLoopbackStatus(isReady: ready)
-        }
+        // is re-added here. Updates that arrived while another page
+        // was on top were skipped by setLoopbackPill's guard, so
+        // re-apply the current published state here.
+        self.applyConnectionConfigReachable()
     }
 
     override func viewWillDisappear(_ animated: Bool)
@@ -364,7 +346,7 @@ class MyAppsViewController: UICollectionViewController
             pillStack.bottomAnchor.constraint(equalTo: pill.bottomAnchor, constant: -4)
         ])
 
-        // Tapping the pill re-runs the loopback check immediately.
+        // Tapping the pill re-reads the shared reachable state.
         pill.isUserInteractionEnabled = true
         pill.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(MyAppsViewController.loopbackPillTapped)))
 
@@ -404,24 +386,61 @@ class MyAppsViewController: UICollectionViewController
         self.attachLoopbackPillToNavigationBar()
     }
 
+    // Subscribe to every published input of Connection Config's
+    // "Reachable" row and re-derive the pill from the shared state
+    // on any change. @Published emits the current value on subscribe,
+    // so the pill also gets its initial state here.
+    private func startMirroringConnectionConfig()
+    {
+        let config = ConnectionConfig.shared
+        config.$useLocalVPN.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+        config.$overrideTunnelPeerIp.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+        config.$tunnelPeerIp.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+        config.$tunnelPeerReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+        config.$overrideTunnelPeerReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+        config.$remoteReachable.sink { [weak self] _ in self?.applyConnectionConfigReachable() }.store(in: &self.connectionConfigCancellables)
+    }
+
+    // Derive the pill from the same published state Connection
+    // Config's "Reachable" row renders, using the row's own logic
+    // (ConnectionConfigView): local VPN with no override shows the
+    // auto-discovered peer's reachability — "N/A" (grey) while no
+    // peer has been discovered yet; a non-empty override shows the
+    // override peer's reachability; remote mode shows the remote
+    // server's reachability. Yes -> green, No -> red, N/A -> grey.
+    // The pill never probes anything itself, so it always agrees
+    // with Connection Config.
+    private func applyConnectionConfigReachable()
+    {
+        let config = ConnectionConfig.shared
+
+        let state: LoopbackStatus
+        if config.useLocalVPN {
+            if config.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let hasDiscoveredPeer = config.tunnelPeerIp != nil && !config.tunnelPeerIp!.isEmpty
+                if !hasDiscoveredPeer {
+                    state = .checking
+                } else {
+                    state = config.tunnelPeerReachable ? .ready : .notReady
+                }
+            } else {
+                state = config.overrideTunnelPeerReachable ? .ready : .notReady
+            }
+        } else {
+            state = config.remoteReachable ? .ready : .notReady
+        }
+
+        self.setLoopbackPill(state)
+    }
+
     @objc private func loopbackPillTapped()
     {
-        Task { [weak self] in
-            guard let self = self else { return }
-            self.setLoopbackChecking()
-            let ready = await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.5)
-            self.updateLoopbackStatus(isReady: ready)
-        }
-    }
-
-    private func setLoopbackChecking()
-    {
-        self.setLoopbackPill(.checking)
-    }
-
-    private func updateLoopbackStatus(isReady: Bool)
-    {
-        self.setLoopbackPill(isReady ? .ready : .notReady)
+        // Tapping re-reads the shared reachable state (no probe).
+        // If Connection Config has published a new verdict since
+        // the pill last updated — e.g. while another page was on
+        // top — the tap picks it up; otherwise nothing changes,
+        // which is correct: the pill mirrors Config, nothing else.
+        self.applyConnectionConfigReachable()
     }
 
     private func setLoopbackPill(_ state: LoopbackStatus)
