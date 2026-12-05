@@ -128,6 +128,26 @@ private func isRetriableRemotePairingError(_ error: Error) -> Bool {
     return true
 }
 
+/// True only for the transient first-connect failure of the Remote
+/// Pairing tunnel: `.profileInstall` whose reason contains
+/// "device socket io failed". The Rust error type discards the
+/// underlying errno, so the string cannot distinguish ENETUNREACH /
+/// EHOSTUNREACH / ECONNREFUSED / ETIMEDOUT — but all of those are
+/// transient transport failures of the same single-shot connect, and
+/// the substring match is the only signal available. Anything else —
+/// pairing errors, VPN drops, misagent failures — is a different case
+/// or a different reason and must NOT be retried: it surfaces
+/// immediately.
+private func isTransientProfileInstallTransportError(_ error: Error) -> Bool {
+    guard let minimuxerError = error as? MinimuxerError else {
+        return false
+    }
+    guard case .profileInstall(let reason) = minimuxerError else {
+        return false
+    }
+    return reason.contains("device socket io failed")
+}
+
 private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async throws -> T {
     do {
         return try await operation()
@@ -326,8 +346,36 @@ func installProvisioningProfiles(_ profileData: Data) async throws {
     debugLog("[SideStore] installProvisioningProfiles(profileData) is no-op on simulator")
     #else
     debugLog("[SideStore] installProvisioningProfiles(profileData) invoked")
-    try await withRemotePairingRetry {
-        try await minimuxer.core.installProvisioningProfile(profile: profileData)
+    // The install opens the Remote Pairing tunnel with a single-shot
+    // TCP connect to the loopback peer (no retry inside the Rust
+    // gateway), and the route to that peer flaps under cellular, so
+    // a transient first-connect failure ("device socket io failed")
+    // can sink an otherwise healthy refresh. Retry ONLY that
+    // failure, at most 3 attempts total, 1 s apart — pairing errors,
+    // VPN drops and every other failure surface immediately, and a
+    // genuinely dead tunnel is delayed by at most ~2 s of sleeps.
+    // Bounded by `attempt < 3`: each retry increments `attempt`, so
+    // the loop cannot run forever. Needs proper testing on device:
+    // the retry only helps if the flap clears within the 2 s window.
+    var attempt = 1
+    while true {
+        do {
+            try await withRemotePairingRetry {
+                try await minimuxer.core.installProvisioningProfile(profile: profileData)
+            }
+            if attempt > 1 {
+                debugLog("[SideStore] installProvisioningProfiles(profileData) succeeded on attempt \(attempt)/3")
+            }
+            return
+        } catch {
+            guard isTransientProfileInstallTransportError(error), attempt < 3 else {
+                throw error
+            }
+            debugLog("[SideStore] installProvisioningProfiles(profileData) attempt \(attempt)/3 failed with transient transport error (\(error)); retrying in 1s...")
+            attempt += 1
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            try Task.checkCancellation()
+        }
     }
     #endif
 }

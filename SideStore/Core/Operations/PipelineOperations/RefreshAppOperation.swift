@@ -54,6 +54,20 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         
         do {
             await CellularRefreshManager.shared.turnOffDataIfNeeded()
+            // Fresh re-probe right before the install: the data toggle
+            // above is skipped when the direct loopback override is
+            // active (and its waitForMinimuxerReady with it), and
+            // ensureMinimuxerReady() is a no-op while Cellular Refresh
+            // is on, so without this the install can launch on a stale
+            // overrideTunnelPeerReachable. isLoopbackReady refreshes
+            // the endpoint and re-tests the device connection (loopback
+            // only, no network check), retrying a flaky probe for up
+            // to 2 s; if the peer is still unreachable, fail fast
+            // instead of attempting the install. Same check as
+            // InjectBatchProfilesOperation.
+            guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.0) else {
+                throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+            }
             // Step progress: profile injection is starting (a jumps
             // refresh shows 注入描述文件). A no-op unless the current
             // task is a jumps refresh.
