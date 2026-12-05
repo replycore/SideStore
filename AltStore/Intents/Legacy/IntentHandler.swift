@@ -121,9 +121,45 @@ private extension IntentHandler
     
     func refreshApps(intent: RefreshAllIntent)
     {
-        
-        let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
-        let installedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
+        let installedApps: [InstalledApp]
+        if Source.isCombinedBuild
+        {
+            // 二合一口径（一码归一码：独立版走下面 else 原逻辑，一行不变）。
+            // 二合一里快捷指令经 LC 转发投递的是老式 RefreshAllIntent，
+            // 实际执行的是本处理器，不是新式 RefreshAllAppsIntent——
+            // 336 真机日志实证：新式那份（ac6d9164）的标记行从未出现，
+            // 名单仍是 [""] 整批死在证书核对。本处理器原写法与新式
+            // 同病：一次性 newBackgroundContext 取名单（且没包
+            // context.perform），临时上下文失活后管线再读记录时
+            // bundleIdentifier 读成空串。此处照新式同一口径治：
+            // 常驻 viewContext 取名单 + 过滤空编号记录并逐条留痕。
+            // 标记行带 [IntentHandler] 前缀，与新式那份区分，
+            // 下次日志一看便知走的是哪个门。
+            let context = DatabaseManager.shared.viewContext
+            var usableApps: [InstalledApp] = []
+            context.performAndWait {
+                let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
+                usableApps.reserveCapacity(fetchedApps.count)
+                for app in fetchedApps
+                {
+                    if app.bundleIdentifier.isEmpty
+                    {
+                        debugLog("[IntentHandler] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                    }
+                    else
+                    {
+                        usableApps.append(app)
+                    }
+                }
+                debugLog("[IntentHandler] Combined-build app selection: fetched \(fetchedApps.count), usable \(usableApps.count) (\(usableApps.map { $0.bundleIdentifier }))")
+            }
+            installedApps = usableApps
+        }
+        else
+        {
+            let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
+            installedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
+        }
         let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false, refreshAttemptSource: .shortcut) { (result) in
             do
             {
