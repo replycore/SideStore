@@ -13,6 +13,7 @@
 
 import AppIntents
 import Foundation
+import Minimuxer
 
 // MARK: - Step 实体（递给快捷指令的纸条）
 
@@ -122,6 +123,11 @@ enum CellularWorkflowHandoff
         var taskId: String
         var sequence: Int
         var boolValue: Bool
+        // Wi-Fi 续签口的返回值：成功续签的应用数 / 失败原因。
+        // 只在 kind == "refreshAll" 的纸条上有值，其余口沿用
+        // 旧格式（缺键时按 nil 解，见 LC 侧 ResultNote 的默认值）。
+        var refreshedCount: Int? = nil
+        var errorMessage: String? = nil
     }
 
     private static var pendingRequestURL: URL? {
@@ -149,6 +155,38 @@ enum CellularWorkflowHandoff
 
         try? data.write(to: url, options: [.atomic])
         debugLog("[CellularWorkflow] Wrote result note (kind=\(note.kind), continuation=\(note.continuation), cellularEnabled=\(note.cellularEnabled), finished=\(note.finished), state=\(note.state), taskId=\(note.taskId), sequence=\(note.sequence), boolValue=\(note.boolValue))")
+    }
+}
+
+// MARK: - 宿主语境护栏
+//
+// 当前进程是不是「LC 宿主、SideStore 没在岗」：LC 主二进制给
+// NSUserDefaults 加了 isSideStore 类目，它只在 SideStore 被当作
+// guest 拉起（接管或 LiveProcess）时为真、纯宿主时为假。独立版
+// 里这个类目根本不存在 → 判定恒为「非宿主语境」，护栏永不触发、
+// 行为零变化。本文件不能在编译期引用 LC 的任何东西（独立版没
+// 有），所以全程动态查找；判定每次 perform 都现算（同一进程会
+// 从宿主转入接管，语境会变）。现行二合一包里宿主语境实际已不
+// 可达，这道判定留作防御，万一将来宿主进程里再出现本框架的
+// 副本，perform 仍只会走兜底、不会误跑管线。
+
+@available(iOS 17.0, tvOS 17.0, *)
+enum CellularWorkflowHostForwarding
+{
+    /// 当前进程是不是「LC 宿主、SideStore 没在岗」。
+    static var isLiveContainerHostContext: Bool
+    {
+        let selector = NSSelectorFromString("isSideStore")
+        guard UserDefaults.responds(to: selector) else
+        {
+            // 类目不存在 = 独立版（或任何没有 LC 的环境）：不是宿主语境。
+            return false
+        }
+
+        typealias IsSideStoreIMP = @convention(c) (AnyObject, Selector) -> Bool
+        let implementation = UserDefaults.method(for: selector)
+        let isSideStore = unsafeBitCast(implementation, to: IsSideStoreIMP.self)
+        return !isSideStore(UserDefaults.self, selector)
     }
 }
 
@@ -250,5 +288,209 @@ struct FinishCellularRenewalWorkflowIntent: AppIntent
         let finished = CellularWorkflowCoordinator.shared.finishSession(continuation: effectiveContinuation)
         CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "finish", continuation: effectiveContinuation, cellularEnabled: true, finished: finished, state: stepBeforeFinish?.state ?? "interrupted", taskId: stepBeforeFinish?.taskId ?? "", sequence: stepBeforeFinish?.sequence ?? 0, boolValue: finished))
         return .result(value: finished)
+    }
+}
+
+// MARK: - Wi-Fi 续签口（走工作流同款通道）
+//
+// 一个 intent 跑完整条刷新管线，结果经结果纸条 + 抛错回带——
+// 错误原文能回到快捷指令，不再是泛化的「App 出现问题」。
+// 与 RefreshAllAppsIntent 的分工：老口一行不动（独立版继续用
+// 它）；本口是新增动作，两边共用取名单（常驻 viewContext +
+// 空编号过滤）与计数口径（RefreshAttempt.summarize）。
+// 本口没有 27 秒转前台那套：管线跑多久就等多久，外层有 LC
+// 转发通道的 120 秒看门狗兜底；刷新操作创建不出来时明确抛错
+// 回传，绝不让 perform 悬空。
+
+@available(iOS 17.0, tvOS 17.0, *)
+struct RefreshAllAppsWorkflowIntent: AppIntent
+{
+    static var title: LocalizedStringResource = "开始Wi-Fi续签"
+    static var description = IntentDescription("Wi-Fi 下刷新你侧载的应用，防止它们过期。冷启动可用。")
+    static var openAppWhenRun = false
+
+    init() {}
+
+    func perform() async throws -> some IntentResult & ReturnsValue<Int>
+    {
+        // 宿主语境护栏：直接抛错，让快捷指令显示中文说明。
+        if CellularWorkflowHostForwarding.isLiveContainerHostContext
+        {
+            throw NSError(domain: "SideStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "SideStore 未在运行，无法刷新应用。请先打开一次 SideStore 再运行此快捷指令。"])
+        }
+
+        let pending = CellularWorkflowHandoff.takePendingRequest()
+        do
+        {
+            let refreshedCount = try await Self.refreshAllApps(nonce: pending?.nonce)
+            CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "refreshAll", continuation: "", cellularEnabled: false, finished: true, state: "", taskId: "", sequence: 0, boolValue: true, refreshedCount: refreshedCount, errorMessage: nil))
+            return .result(value: refreshedCount)
+        }
+        catch
+        {
+            // 结果纸条记下失败，错误本身照常抛出：LC 转发侧靠抛错
+            // 把原文带回宿主（纸条的 errorMessage 只作留痕）。
+            CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "refreshAll", continuation: "", cellularEnabled: false, finished: true, state: "", taskId: "", sequence: 0, boolValue: false, refreshedCount: nil, errorMessage: error.localizedDescription))
+            throw error
+        }
+    }
+
+    /// 在本进程直接跑完整刷新管线，返回成功续签数。任一应用失败
+    /// 即整体抛错（与老口返回值口径一致）；名单为空返回 0。
+    /// 收尾时发一条与蜂窝工作流同款的成败通知。
+    private static func refreshAllApps(nonce: String?) async throws -> Int
+    {
+        try await DatabaseManager.shared.start()
+
+        // 取名单必须用常驻的主上下文（viewContext），与蜂窝工作流
+        // 的 startRefreshPipeline 同一口径：先把已实例化的对象全部
+        // 打回 fault，再从库里读当前值，避免管线拿到旧的
+        // useMainProfile / 团队；编号为空的残缺记录进管线必死在
+        // 证书核对那一步，跳过并逐条留痕。
+        let context = DatabaseManager.shared.viewContext
+        let installedApps: [InstalledApp] = await context.perform {
+            context.refreshAllObjects()
+            let fetchedApps = InstalledApp.fetchAppsForRefreshingAll(in: context)
+            var usableApps: [InstalledApp] = []
+            usableApps.reserveCapacity(fetchedApps.count)
+            for app in fetchedApps
+            {
+                if app.bundleIdentifier.isEmpty
+                {
+                    debugLog("[RefreshAllAppsWorkflow] Skipping defective installed app record with empty bundleIdentifier (objectID: \(app.objectID.uriRepresentation().absoluteString), name: '\(app.name)', isActive: \(app.isActive))")
+                }
+                else
+                {
+                    usableApps.append(app)
+                }
+            }
+            debugLog("[RefreshAllAppsWorkflow] Pipeline app selection: fetched \(fetchedApps.count), usable \(usableApps.count) (\(usableApps.map { $0.bundleIdentifier }))")
+            return usableApps
+        }
+
+        if installedApps.isEmpty
+        {
+            postEmptyCompletionNotice(nonce: nonce)
+            return 0
+        }
+
+        // Snapshot the network now, like RefreshAllAppsIntent does:
+        // the pipeline records this refresh with the method, so the
+        // history and the Last Refresh header label a workflow
+        // renewal correctly. Without it no RefreshAttempt is recorded.
+        let method = RefreshMethod.intentMethod(isWifiSatisfied: minimuxer.network.isWifiSatisfied)
+
+        // 持有操作到完成回调为止：操作 → 完成闭包 → box → 操作，
+        // AppManager 在回调后释放闭包，环自然断开。
+        final class OperationBox
+        {
+            var operation: BackgroundRefreshAppsOperation?
+        }
+        let box = OperationBox()
+
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Int, Error>) in
+            let operation = try? AppManager.shared.backgroundRefresh(installedApps, presentsNotifications: false, method: method) { (result) in
+                box.operation = nil
+                var noticePosted = false
+                do
+                {
+                    let results = try result.get()
+
+                    // 汇总与蜂窝工作流共用一份口径
+                    // （RefreshAttempt.summarize）：成功/失败数、
+                    // 第一个失败原因（按 bundle ID 排序取）、最早到期日。
+                    let tally = RefreshAttempt.summarize(results: results)
+                    postCompletionNotice(tally: tally, nonce: nonce)
+                    noticePosted = true
+
+                    // 返回/抛错口径与老口一致：全成功回成功数，
+                    // 任一失败抛第一个失败原因。
+                    if let firstError = tally.firstError
+                    {
+                        throw firstError
+                    }
+
+                    continuation.resume(returning: tally.succeededCount)
+                }
+                catch OperationError.noInstalledApps
+                {
+                    postEmptyCompletionNotice(nonce: nonce)
+                    continuation.resume(returning: 0)
+                }
+                catch
+                {
+                    if !noticePosted
+                    {
+                        // result.get() 本身的失败（管线整体没跑成）：
+                        // 与蜂窝 catch-all 同款发一条失败通知，再
+                        // 照旧抛错。tally 抛出的第一个失败原因也
+                        // 经过这个 catch，但它的通知已在上面发过，
+                        // 靠标记跳过，不重复发。
+                        CellularWorkflowCoordinator.postCompletionNotification(
+                            title: "WiFi续签未全部完成",
+                            body: "续签失败：\(RenewalNotificationPolicy.truncatedReason(error.localizedDescription))",
+                            identifier: Self.completionNoticeIdentifier(nonce: nonce),
+                            isFailure: true)
+                    }
+                    continuation.resume(throwing: error)
+                }
+            }
+
+            guard let operation else
+            {
+                // 刷新操作创建不出来时明确抛错，让失败第一时间
+                // 带原文回去，绝不让 perform 悬空到超时。
+                continuation.resume(throwing: NSError(domain: "SideStore", code: 2, userInfo: [NSLocalizedDescriptionKey: "刷新操作未能启动，请重试；若反复出现请把日志发给开发者。"]))
+                return
+            }
+
+            operation.ignoresServerNotFoundError = false
+            box.operation = operation
+        }
+    }
+
+    // MARK: - 收尾通知（与蜂窝工作流同款）
+
+    private static func completionNoticeIdentifier(nonce: String?) -> String
+    {
+        "sidestore-wifi-refresh-completion.\(nonce ?? "shortcut")"
+    }
+
+    /// 按汇总发成败通知：文案组装与蜂窝工作流的
+    /// pipelineDidFinish 一字对齐（成功带最早到期日、失败带
+    /// 第一个原因），只有标题换成 Wi-Fi 的字样。
+    private static func postCompletionNotice(tally: (succeededCount: Int, failedCount: Int, firstError: Error?, earliestExpirationDate: Date?), nonce: String?)
+    {
+        let title: String
+        var body: String
+        if tally.failedCount == 0
+        {
+            title = "WiFi续签已完成"
+            body = "成功 \(tally.succeededCount) 个"
+            if let earliestExpiration = tally.earliestExpirationDate
+            {
+                body += "，新到期 \(RenewalNotificationPolicy.expirationDateText(earliestExpiration))"
+            }
+        }
+        else
+        {
+            title = "WiFi续签未全部完成"
+            body = "成功 \(tally.succeededCount) 个，失败 \(tally.failedCount) 个"
+            if let firstFailureReason = tally.firstError?.localizedDescription
+            {
+                body += "：\(RenewalNotificationPolicy.truncatedReason(firstFailureReason))"
+            }
+        }
+        CellularWorkflowCoordinator.postCompletionNotification(title: title, body: body,
+                                                               identifier: completionNoticeIdentifier(nonce: nonce),
+                                                               isFailure: tally.failedCount > 0)
+    }
+
+    /// 名单为空时的收尾通知，与蜂窝的空名单口径一致。
+    private static func postEmptyCompletionNotice(nonce: String?)
+    {
+        CellularWorkflowCoordinator.postCompletionNotification(title: "WiFi续签已完成", body: "没有可刷新的应用",
+                                                               identifier: completionNoticeIdentifier(nonce: nonce),
+                                                               isFailure: false)
     }
 }

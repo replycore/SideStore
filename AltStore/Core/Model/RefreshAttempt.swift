@@ -143,6 +143,44 @@ public class RefreshAttempt: BaseEntity
             catch { debugLog("Failed to save refresh attempt. \(error.localizedDescription)") }
         }
     }
+
+    /// Tallies a refresh operation's per-app results. Iterates in
+    /// bundle ID order so "first error" is deterministic, matching
+    /// the workflow coordinator's summary. Expiration dates are read
+    /// on each app's own context, never across threads.
+    static func summarize(results: [String: Result<InstalledApp, Error>]) -> (succeededCount: Int, failedCount: Int, firstError: Error?, earliestExpirationDate: Date?)
+    {
+        var succeededCount = 0
+        var failedCount = 0
+        var firstError: Error?
+        var earliestExpirationDate: Date?
+
+        for (_, result) in results.sorted(by: { $0.key < $1.key })
+        {
+            switch result
+            {
+            case .success(let app):
+                succeededCount += 1
+                var expirationDate: Date?
+                if let appContext = app.managedObjectContext
+                {
+                    appContext.performAndWait { expirationDate = app.expirationDate }
+                }
+                if let expirationDate, earliestExpirationDate == nil || expirationDate < earliestExpirationDate!
+                {
+                    earliestExpirationDate = expirationDate
+                }
+            case .failure(let error):
+                failedCount += 1
+                if firstError == nil
+                {
+                    firstError = error
+                }
+            }
+        }
+
+        return (succeededCount, failedCount, firstError, earliestExpirationDate)
+    }
     
     // The most recent refresh attempt, for the Apps-tab header.
     public static func fetchLatest(in context: NSManagedObjectContext) -> RefreshAttempt?

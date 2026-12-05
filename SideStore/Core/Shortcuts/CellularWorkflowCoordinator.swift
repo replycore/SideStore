@@ -748,7 +748,9 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
         // 才发，重复收尾不会重复发。
         if didFinish, let notice
         {
-            self.postCompletionNotification(continuation: continuation, notice: notice, succeeded: succeeded, failed: failed, pipelineFailed: pipelineFailed)
+            Self.postCompletionNotification(title: notice.title, body: notice.body,
+                                            identifier: "\(Self.completionNotificationIDPrefix).\(continuation)",
+                                            isFailure: failed > 0 || pipelineFailed)
         }
     }
 
@@ -816,17 +818,20 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
 
     private static let completionNotificationIDPrefix = "sidestore-cellular-workflow-completion"
 
-    /// 发一条立即呈现的本地通知（顶部横幅/锁屏/通知中心）。
-    /// 先过续签通知总开关与方式（设置 → 续签通知）：开关关 →
-    /// 不发；“仅失败时通知” → 全部成功不发。文案本身不改。
+    /// 投递一份成败通知（标题/正文/标识由调用方组装好）。
+    /// 开始 Wi-Fi 续签的收尾通知共用这条投递路。先过续签通知
+    /// 总开关与方式（设置 → 续签通知）：开关关 → 不发；“仅失败
+    /// 时通知” → 全部成功不发。isFailure 为真时按一次失败计入
+    /// 判定（失败数 1、管线级失败），与蜂窝收尾原先按
+    /// (succeeded, failed, pipelineFailed) 判定的结果一致。
     /// 授权请求由 AppDelegate 统一做，这里不新造授权逻辑：
     /// 先查授权状态，没授权就只打日志静默跳过，绝不让会话
     /// 收尾因为通知失败而报错。
-    private func postCompletionNotification(continuation: String, notice: CellularWorkflowCompletionNotice, succeeded: Int, failed: Int, pipelineFailed: Bool)
+    static func postCompletionNotification(title: String, body: String, identifier: String, isFailure: Bool)
     {
-        guard RenewalNotificationPolicy.shouldPost(succeeded: succeeded, failed: failed, pipelineFailed: pipelineFailed) else
+        guard RenewalNotificationPolicy.shouldPost(succeeded: isFailure ? 0 : 1, failed: isFailure ? 1 : 0, pipelineFailed: isFailure) else
         {
-            debugLog("[CellularWorkflow] Completion notification skipped for session \(continuation): renewal notifications disabled, or success-only mode with no failures (succeeded=\(succeeded), failed=\(failed), pipelineFailed=\(pipelineFailed))")
+            debugLog("[CellularWorkflow] Completion notification skipped (\(identifier)): renewal notifications disabled, or success-only mode with no failures (isFailure=\(isFailure))")
             return
         }
 
@@ -837,19 +842,19 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
             {
             case .authorized, .provisional, .ephemeral:
                 let content = UNMutableNotificationContent()
-                content.title = notice.title
-                content.body = notice.body
+                content.title = title
+                content.body = body
                 content.sound = .default
 
-                let request = UNNotificationRequest(identifier: "\(Self.completionNotificationIDPrefix).\(continuation)", content: content, trigger: nil)
+                let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
                 center.add(request) { error in
                     if let error
                     {
-                        debugLog("[CellularWorkflow] Failed to post completion notification for session \(continuation): \(error.localizedDescription)")
+                        debugLog("[CellularWorkflow] Failed to post completion notification (\(identifier)): \(error.localizedDescription)")
                     }
                 }
             default:
-                debugLog("[CellularWorkflow] Completion notification skipped for session \(continuation): notifications not authorized (status \(settings.authorizationStatus.rawValue))")
+                debugLog("[CellularWorkflow] Completion notification skipped (\(identifier)): notifications not authorized (status \(settings.authorizationStatus.rawValue))")
             }
         }
         #endif
