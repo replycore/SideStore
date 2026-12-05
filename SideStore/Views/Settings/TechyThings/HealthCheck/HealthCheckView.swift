@@ -31,7 +31,7 @@ struct HealthCheckView: View {
             // Section 1: Connection Status Header
             Section {
                 VStack(spacing: 12) {
-                    if let result = viewModel.bannerReadyResult {
+                    if let result = viewModel.minimuxerReadyResult {
                         switch result {
                         case .success:
                             Image(systemName: "checkmark.circle.fill")
