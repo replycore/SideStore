@@ -141,26 +141,43 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
     {
         do
         {
-            // Request foreground execution at ~27 seconds to gracefully handle timeout.
-            let deadline: ContinuousClock.Instant = .now + .seconds(27)
-            
-            try await withThrowingTaskGroup(of: Void.self) { taskGroup in
+            // The clock starts at intent invocation, before the boot
+            // gate, so the boot wait and the refresh share one deadline.
+            let start = ContinuousClock.now
+
+            // Wait briefly for the boot sequence to settle (at most 5s).
+            // If it has not settled, proceed anyway and let the
+            // downstream readiness checks fail fast with a real error.
+            let bootReady = await AppBootManager.shared.waitUntilReady(timeout: 5)
+            if !bootReady
+            {
+                debugLog("[RefreshAllAppsIntent] Boot has not settled after 5s; proceeding anyway.")
+            }
+
+            // Shared absolute deadline from intent start: the guest must
+            // return by ~20s no matter how long boot took, so a 5s boot
+            // wait leaves only ~15s before the early return.
+            let isGuest = Self.isLiveContainerGuest
+            let deadline: ContinuousClock.Instant = start + .seconds(isGuest ? 20 : 27)
+
+            let finishedInTime = try await withThrowingTaskGroup(of: Bool.self) { taskGroup in
                 taskGroup.addTask {
                     try await self.refreshAllApps()
+                    return true
                 }
-                
+
                 taskGroup.addTask {
                     try await Task.sleep(until: deadline)
                     throw OperationError.timedOut
                 }
-                
+
                 do
                 {
-                    for try await _ in taskGroup.prefix(1)
+                    for try await finished in taskGroup.prefix(1)
                     {
                         // We only care about the first child task to complete.
                         taskGroup.cancelAll()
-                        break
+                        return finished
                     }
                 }
                 catch OperationError.timedOut
@@ -174,13 +191,28 @@ struct RefreshAllAppsIntent: AppIntent, CustomIntentMigratedAppIntent, Predictab
                     // foreground on its own, so the request would suspend forever
                     // there; skip it and return the background result instead.
                     // The armed finished notification reports the real outcome.
-                    if !Self.isLiveContainerGuest
+                    if !isGuest
                     {
                         try await self.requestToContinueInForeground()
                     }
                 }
+
+                return false
             }
-            
+
+            if finishedInTime
+            {
+                return .result(dialog: "All apps have been refreshed.")
+            }
+
+            if isGuest
+            {
+                // The refresh is still running in the background; do not
+                // claim it finished. The armed notification reports the
+                // real outcome when it completes.
+                return .result(dialog: "Refresh continues in the background.")
+            }
+
             return .result(dialog: "All apps have been refreshed.")
         }
         catch

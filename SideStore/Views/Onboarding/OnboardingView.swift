@@ -399,7 +399,7 @@ private struct LocalDevVPNStep: View {
 
             VStack(spacing: 12) {
                 if !isConnected {
-                    SwiftUI.Button(action: verifyVPN) {
+                    SwiftUI.Button(action: { Task { await verifyVPN() } }) {
                         HStack(spacing: 8) {
                             Image(systemName: "bolt.horizontal.fill")
                             Text(NSLocalizedString("Verify VPN", comment: ""))
@@ -468,20 +468,20 @@ private struct LocalDevVPNStep: View {
             .padding(.bottom, 16)
         }
         .onAppear {
-            checkStatus()
+            Task { await checkStatus() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            checkStatus()
+            Task { await checkStatus() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                checkStatus()
+                Task { await checkStatus() }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                checkStatus()
+                Task { await checkStatus() }
             }
         }
     }
 
-    private func checkStatus() {
+    private func checkStatus() async {
         let interfaces = Minimuxer.shared.network.activeInterfaces
         let hasVpnTunnel = interfaces.contains { info in
             info.name.lowercased().hasPrefix("utun") && info.ip.hasPrefix("10.7.")
@@ -494,7 +494,7 @@ private struct LocalDevVPNStep: View {
         }
 
         let targetIp = ConnectionConfig.shared.tunnelPeerIp ?? "10.7.0.1"
-        if !targetIp.isEmpty, Minimuxer.shared.core.testDeviceConnection(ifaddr: targetIp, timeout: 200) {
+        if !targetIp.isEmpty, await Minimuxer.shared.core.testDeviceConnection(ifaddr: targetIp, timeout: 200) {
             isConnected = true
             errorMessage = nil
         } else {
@@ -505,8 +505,8 @@ private struct LocalDevVPNStep: View {
         }
     }
 
-    private func verifyVPN() {
-        checkStatus()
+    private func verifyVPN() async {
+        await checkStatus()
         if isConnected {
             errorMessage = nil
             return
