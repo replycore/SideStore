@@ -16,7 +16,7 @@ import Combine
  | Ready Result Case                        | Network   | VPN       | IPSec     | Ping      | Pairing   | DDI       |
  | ---------------------------------------- | --------- | --------- | --------- | --------- | --------- | --------- |
  | .success                                 | Satisfied | Satisfied | Satisfied | Satisfied | Satisfied | Satisfied |
- | .failure(.noConnection)                  | Failed    | Unknown   | Unknown   | Unknown   | Unknown   | Unknown   |
+ | .failure(.noConnection)                  | Measured  | Measured  | Measured  | Measured  | Measured  | Measured  |
  | .failure(.noVPN) / .failure(.invalidVPN) | Satisfied | Failed    | Unknown   | Unknown   | Unknown   | Unknown   |
  | .failure(.pairingFile)                   | Satisfied | Satisfied | Satisfied | Satisfied | Failed    | Unknown   |
  | .failure(.invalidPairing)                | Satisfied | Satisfied | Satisfied | Satisfied | Failed    | Unknown   |
@@ -352,7 +352,13 @@ final class HealthCheckViewModel: ObservableObject {
 
             switch error {
             case .noConnection:
-                return (false, nil, nil, nil, nil, nil)
+                // No more
+                // blanket-unknown. This error only says
+                // the Wi-Fi gate failed (e.g. cellular);
+                // the tunnel / ping / pairing / DDI
+                // metrics were still measured, so fall
+                // through and show them as they are.
+                break
             case .notStarted, .pairingNotLoaded:
                 return (nil, nil, nil, nil, nil, nil)
             case .noVPN, .invalidVPN:

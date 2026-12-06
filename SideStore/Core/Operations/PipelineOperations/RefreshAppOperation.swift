@@ -9,6 +9,7 @@
 import Foundation
 import CoreData
 import SideSign
+import Minimuxer
 
 final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContext, InstalledApp>, @unchecked Sendable {
     
@@ -72,9 +73,7 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
             // refresh shows 注入描述文件). A no-op unless the current
             // task is a jumps refresh.
             StepProgressCenter.shared.noteProfileInjectionStarted()
-            for p in profiles {
-                try await installProvisioningProfiles(p.value.data)
-            }
+            try await self.installProfilesWithSingleRetry(profiles)
             // Restore data left off by a previous run when Silent is ON:
             // this run never turns data off itself, but a previous
             // non-silent run may have died with data off (persisted
@@ -98,6 +97,37 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
         return installedApp
     }
     
+    /// Installing the profiles is the first step that talks to the
+    /// device after the data toggle, and the endpoint record can
+    /// still be missing at that moment — the toggle path's own
+    /// readiness wait only gets 2s and its result is ignored (seen
+    /// on device: the wait timed out, the install failed instantly
+    /// with MinimuxerError.profileInstall and an empty reason, and
+    /// the endpoint reappeared ~1s later; a manual re-run succeeded).
+    /// On that one error, wait for the endpoint to actually become
+    /// ready (up to 5s) and install the same in-hand profiles once
+    /// more. Any other error, a readiness wait that still times out,
+    /// or a failed retry all propagate unchanged.
+    private func installProfilesWithSingleRetry(_ profiles: [String: ALTProvisioningProfile]) async throws
+    {
+        do {
+            for p in profiles {
+                try await installProvisioningProfiles(p.value.data)
+            }
+        } catch let error as MinimuxerError {
+            guard case .profileInstall(_) = error else { throw error }
+            debugLog("[RefreshAppOperation] Profile install hit a not-ready endpoint (\(error)); waiting for readiness, then retrying once...")
+            guard await CellularRefreshManager.shared.waitForMinimuxerReady(timeout: 5.0) else {
+                debugLog("[RefreshAppOperation] Endpoint still not ready after the retry wait; keeping the original failure.")
+                throw error
+            }
+            for p in profiles {
+                try await installProvisioningProfiles(p.value.data)
+            }
+            debugLog("[RefreshAppOperation] Profile install succeeded on the retry.")
+        }
+    }
+
     private func updateInstalledApp(appName: String, profiles: [String: ALTProvisioningProfile], in dbContext: NSManagedObjectContext) throws -> InstalledApp {
         self.setProgress(self.progress.completedUnitCount + 1)
         
