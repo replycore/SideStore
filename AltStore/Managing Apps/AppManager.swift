@@ -464,7 +464,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
             handler: pipelineHandler,
             dbContext: dbContext,
             completionHandler: { result in
-                StepProgressCenter.shared.finish(stepTaskID)
+                // Success shows the terminal step; failure leaves the
+                // bar at the step where it stopped instead of jumping
+                // to all-complete (same as update()).
+                switch result {
+                case .success: StepProgressCenter.shared.finish(stepTaskID)
+                case .failure: StepProgressCenter.shared.fail(stepTaskID)
+                }
                 if case .success(let installedApp) = result,
                    UserDefaults.standard.isAutoLaunchAppAfterInstallEnabled,
                    installedApp.bundleIdentifier != StoreApp.altstoreAppID {
