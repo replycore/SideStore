@@ -842,6 +842,12 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
 
     private static let completionNotificationIDPrefix = "sidestore-cellular-workflow-completion"
 
+    /// Category marking a renewal completion notification. LC's AppDelegate
+    /// watches for this category: tapping such a notification opens the
+    /// built-in SideStore guest instead of the LC app list. The userInfo
+    /// flag carries the same meaning for robustness.
+    static let renewalNotificationCategory = "sidestore-renewal"
+
     /// 投递一份成败通知（标题/正文/标识由调用方组装好）。
     /// 开始 Wi-Fi 续签的收尾通知共用这条投递路。先过续签通知
     /// 总开关与方式（设置 → 续签通知）：开关关 → 不发；“仅失败
@@ -869,6 +875,11 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
                 content.title = title
                 content.body = body
                 content.sound = .default
+                // Tapping this notification opens the built-in SideStore
+                // guest (LC's AppDelegate watches the category); without
+                // it iOS just opens the LC app list.
+                content.categoryIdentifier = Self.renewalNotificationCategory
+                content.userInfo = ["openSideStore": true]
 
                 let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
                 center.add(request) { error in

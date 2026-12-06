@@ -160,5 +160,20 @@ class ConsoleLog {
     func stopCapturing() {
         consoleLogger.stopCapturing()
     }
+
+    /// Empties the current console log file and restarts capture on the
+    /// same file, so the log view keeps watching it. The file handle is
+    /// open at end-of-file, so capture is stopped first — otherwise a
+    /// write racing the truncate could leave a hole of zeroes. The file
+    /// is truncated (not deleted) so it is reused under the same name
+    /// and no "[WARNING] Log file was deleted" header is written.
+    func clearLog() {
+        consoleLogger.stopCapturing()
+        if let handle = try? FileHandle(forWritingTo: logFileURL) {
+            try? handle.truncate(atOffset: 0)
+            try? handle.close()
+        }
+        consoleLogger.startCapturing()
+    }
 }
 

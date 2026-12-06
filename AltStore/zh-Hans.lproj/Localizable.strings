@@ -243,6 +243,7 @@
 "Are you sure to reset the pairing file?" = "确定重置配对文件吗？";
 "Are you sure you want to clear SideStore's cache?\n\nCache Size: %@" = "确定清理 SideStore 缓存？\n\n缓存大小：%@";
 "Are you sure you want to clear all existing refresh attempt entries?" = "确定清空所有刷新记录吗？";
+"Are you sure you want to clear the console log?" = "确定清空控制台日志吗？";
 "Are you sure you want to clear the error log?" = "确定清空错误日志吗？";
 "Are you sure you want to deactivate the active signing certificate locally?" = "确定在本地停用当前签名证书吗？";
 "Are you sure you want to delete %@%@? This will also remove any associated provisioning profiles." = "确定删除 %@%@？关联的描述文件也会一并移除。";
@@ -404,6 +405,7 @@
 "Clear All" = "全部清除";
 "Clear App Cache" = "清除应用缓存";
 "Clear Cache" = "清除缓存";
+"Clear Console Log" = "清空控制台日志";
 "Clear Customizations on Uninstall" = "卸载时清除自定义配置";
 "Clear Data Cache…" = "清除数据缓存…";
 "Clear Error Log" = "清空错误日志";

@@ -95,6 +95,17 @@ class ConsoleLogViewModel: ObservableObject {
         resetAndReload()
     }
     
+    /// Clears the current console log file (console source only) and
+    /// resets the view to empty. Widget/imported sources are not
+    /// clearable — the button is only shown for the console source.
+    func clearConsoleLog() {
+        guard activeSource == .console else { return }
+        if let appDelegate = UIApplication.shared.delegate as? AppDelegate {
+            appDelegate.consoleLog.clearLog()
+        }
+        resetAndReload()
+    }
+    
     private func resetAndReload() {
         fileWatcher?.cancel()
         fileWatcher = nil
@@ -221,6 +232,7 @@ public struct ConsoleLogView: View {
     @State private var scrollToIndex: Int?
     @State private var showTimestamp: Bool = false
     @State private var showShareSheet: Bool = false
+    @State private var showClearConfirmation: Bool = false
     @State private var showFileImporter: Bool = false
     @State private var fontSize: CGFloat = 12
     @State private var visibleIndices: Set<Int> = []
@@ -281,6 +293,16 @@ public struct ConsoleLogView: View {
                     Image(systemName: showTimestamp ? "clock.fill" : "clock")
                         .foregroundColor(.white)
                         .font(.system(size: 19))
+                }
+
+                if viewModel.activeSource == .console {
+                    SwiftUI.Button(action: {
+                        showClearConfirmation = true
+                    }) {
+                        Image(systemName: "trash")
+                            .foregroundColor(.white)
+                            .font(.system(size: 19))
+                    }
                 }
 
                 SwiftUI.Button(action: {
@@ -482,6 +504,13 @@ public struct ConsoleLogView: View {
         }
         .background(Color.black)  // Set background color to mimic QL's dark theme
         .edgesIgnoringSafeArea(.all)
+        .confirmationDialog("Are you sure you want to clear the console log?", isPresented: $showClearConfirmation) {
+            SwiftUI.Button("Clear Console Log", role: .destructive) {
+                viewModel.clearConsoleLog()
+            }
+            SwiftUI.Button("Cancel", role: .cancel) {
+            }
+        }
         #if !os(tvOS)
         .sheet(isPresented: $showShareSheet) {
             ActivityViewController(activityItems: [viewModel.activeLogURL])
