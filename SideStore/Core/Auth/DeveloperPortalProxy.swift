@@ -101,9 +101,17 @@ public class DeveloperPortalProxy {
     }
     
     public func fetchCertificates(team: ALTTeam? = nil) async throws -> [ALTX509Certificate] {
-        let session = try await self.getSession()
-        let team = try await self.getTeam(team)
-        return try await ALTAppleAPI.shared.fetchCertificates(for: team, session: session)
+        // Wrapped: VerifyCertificateOperation (refresh pipeline step 2)
+        // calls this BEFORE the profile fetch, so an unwrapped
+        // fetchCertificates let one transient "session has expired"
+        // rejection kill a whole refresh before the retry-protected
+        // fetchAppIDs/downloadProvisioningProfile ever ran (2026-12-06
+        // 20:22, two in-app refresh failures on 0.7.0.83).
+        return try await self.retryTransientSessionError {
+            let session = try await self.getSession()
+            let team = try await self.getTeam(team)
+            return try await ALTAppleAPI.shared.fetchCertificates(for: team, session: session)
+        }
     }
     
     @discardableResult
@@ -193,9 +201,15 @@ public class DeveloperPortalProxy {
     }
 
     public func fetchAppGroups(team: ALTTeam? = nil) async throws -> [ALTAppGroup] {
-        let session = try await self.getSession()
-        let team = try await self.getTeam(team)
-        return try await ALTAppleAPI.shared.fetchAppGroups(for: team, session: session)
+        // Wrapped: same transient session tolerance — updateAppGroups
+        // on the refresh path (when entitlements are known) calls this
+        // after the profile fetch, and the same stale-OTP rejection
+        // would otherwise fail the refresh outright.
+        return try await self.retryTransientSessionError {
+            let session = try await self.getSession()
+            let team = try await self.getTeam(team)
+            return try await ALTAppleAPI.shared.fetchAppGroups(for: team, session: session)
+        }
     }
 
     public func fetchAppGroups(for team: ALTTeam) async throws -> [ALTAppGroup] {
