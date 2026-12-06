@@ -405,6 +405,14 @@ struct ConnectionConfigView: View {
             try? await fetchUDID(forceLive: true)
         }
         await bindConnectionConfig()
+        // Freshly probe the (possibly just-changed) override so the
+        // reachable flag is current before the next refresh: the flag
+        // is only updated when the endpoint is refreshed, and without
+        // this the first refresh after filling in an override still
+        // jumps to Shortcuts (the flag still holds the old value).
+        // With an override set the cache-first refresh probes only
+        // the override, so this is quick.
+        await minimuxer.network.refreshEndpoint()
         showConfirmDialog = true
     }
     

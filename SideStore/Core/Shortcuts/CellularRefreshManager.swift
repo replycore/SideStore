@@ -89,6 +89,14 @@ public final class CellularRefreshManager: @unchecked Sendable {
         debugLog("[CellularRefreshManager] Probing loopback reachability (TCP) before install (timeout: \(timeout)s)...")
         while Date() < deadline {
             await minimuxer.network.refreshEndpoint()
+            // The tunnel-peer binding lands on the MainActor (Task hop
+            // in bindConnectionConfig), so on a cold start the first
+            // iteration can read a still-nil tunnelPeerIp and skip the
+            // TCP fallback even though the peer was just discovered.
+            // Yield to the MainActor once so the binding is applied
+            // before the peer is read; without this the first round
+            // lags one iteration (200 ms) behind.
+            await MainActor.run { }
             // Fast path: fully ready (TCP probe + UDID handshake).
             if case .success(true) = await minimuxer.core.isReady(withNetworkCheck: false) {
                 debugLog("[CellularRefreshManager] Loopback ready (isReady).")
@@ -171,6 +179,37 @@ public final class CellularRefreshManager: @unchecked Sendable {
         let override = ConnectionConfig.shared.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !override.isEmpty else { return false }
         return ConnectionConfig.shared.overrideTunnelPeerReachable
+    }
+
+    /// Which refresh step sequence the My Apps progress card shows,
+    /// from live state. Priority (highest first), matching
+    /// turnOffDataIfNeeded, where the same order decides the actual
+    /// toggle: Silent ON always means the 4-step direct sequence (no
+    /// toggle ever happens — the workflow coordinator toggle path is
+    /// never reached under Silent); then WiFi needs no toggle; then a
+    /// four-step workflow session owns the data toggle (jumps); then an
+    /// override set + reachable refreshes directly in-app; otherwise
+    /// the two Shortcuts jumps. The toggle steps （关数据/开数据） are
+    /// shown ONLY when a data toggle will actually happen.
+    /// AppManager.refreshProgressKind delegates here so the card kind
+    /// and the toggle decision can never drift apart again, and the
+    /// toggle point re-evaluates it (StepProgressCenter.updateKind) to
+    /// cover the flag flipping between the refresh start and the
+    /// toggle decision.
+    func currentRefreshKind() -> StepProgressKind {
+        if isSilent {
+            return .refreshCellularDirect
+        }
+        if minimuxer.network.isWifiSatisfied {
+            return .refreshWiFi
+        }
+        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
+            return .refreshCellularJumps
+        }
+        if directRefreshOverrideActive {
+            return .refreshCellularDirect
+        }
+        return .refreshCellularJumps
     }
 
     public func setEnabled(_ enabled: Bool) {
@@ -319,9 +358,28 @@ public final class CellularRefreshManager: @unchecked Sendable {
         guard isSupported && isEnabled else { return false }
         guard !didTurnOffData else { return false }
 
+        // Keep the My Apps progress card in sync with the toggle
+        // decision about to be made: the card kind was snapshotted when
+        // the refresh began, but the override-reachability flag is
+        // re-read here (after fetching profiles) — if it flipped in
+        // between, the card would show the wrong sequence (a 4-step
+        // direct card while the refresh actually jumps to Shortcuts, or
+        // toggle steps that never advance). Re-evaluate from live state
+        // and update the card if it changed. A no-op when there is no
+        // current refresh task.
+        StepProgressCenter.shared.updateKind(self.currentRefreshKind())
+
         // Silent mode: never open the Shortcuts app to toggle data.
         // The refresh runs directly over the loopback/VPN with data left on.
         guard !isSilent else {
+            // Silent + workflow session: the pipeline needs no data
+            // toggle, so the session must not wait for one. Tell the
+            // coordinator the refresh is proceeding directly, so the
+            // Step slip reflects it instead of waiting for a toggle
+            // request that will never come.
+            if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
+                CellularWorkflowCoordinator.shared.noteSilentDirectRefresh()
+            }
             debugLog("[CellularRefreshManager] Silent cellular mode, skipping turnOff shortcut.")
             return false
         }
@@ -368,6 +426,10 @@ public final class CellularRefreshManager: @unchecked Sendable {
                 return false
 
             case .noSession:
+                // The session ended while deciding: the card kind was
+                // computed with a session, re-sync it without one
+                // before the override check below.
+                StepProgressCenter.shared.updateKind(self.currentRefreshKind())
                 break
             }
         }
@@ -418,6 +480,14 @@ public final class CellularRefreshManager: @unchecked Sendable {
         // restore — except when a previous non-silent run died with data off
         // (persisted flag set). In that case restore anyway.
         if isSilent && !persistedDataTurnedOff {
+            // Silent + workflow session: same as the turn-off point —
+            // the pipeline needs no toggle, so tell the coordinator the
+            // refresh is proceeding directly (idempotent with the
+            // turn-off note; covers the turn-on being reached without
+            // a turn-off, e.g. a failure path).
+            if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
+                CellularWorkflowCoordinator.shared.noteSilentDirectRefresh()
+            }
             debugLog("[CellularRefreshManager] Silent cellular mode, skipping turnOn shortcut.")
             return false
         }

@@ -454,6 +454,30 @@ final class CellularWorkflowCoordinator: @unchecked Sendable
 
     // MARK: - 对管线（CellularRefreshManager）的接口
 
+    /// Silent direct refresh: the pipeline reached a toggle point with
+    /// Silent Cellular Refresh ON, so no data toggle will ever be
+    /// requested for this session. Record that in the session (stage
+    /// "directRefresh") so the Step slip reflects it instead of waiting
+    /// for a toggle request that will never come, and so the session is
+    /// not mistaken for one stalled at a toggle. The pipeline itself
+    /// proceeds directly (it never calls requestToggleAndWait under
+    /// Silent); this only makes the session state truthful. Idempotent:
+    /// only the "running" stage is advanced (a toggle already requested,
+    /// or a finished session, is left alone). Called from
+    /// CellularRefreshManager when a toggle point is skipped for Silent
+    /// while a session is active. Does not touch the non-Silent path.
+    func noteSilentDirectRefresh() {
+        self.lock.withLock {
+            guard var session = self.snapshotLocked(), !session.finished else { return }
+            guard session.stage == "running" else { return }
+            session.stage = "directRefresh"
+            session.updatedAt = Date()
+            self.session = session
+            self.persistLocked()
+            debugLog("[CellularWorkflow] Silent mode: refresh proceeding directly, no data toggle will be requested for session \(session.continuation)")
+        }
+    }
+
     /// 管线在开关点调用：登记期望状态并挂起，直到 Continue 确认、
     /// 超时或任务被取消。轮询检查，取消靠 Task.sleep 自然感知。
     func requestToggleAndWait(desired: Bool) async -> CellularWorkflowToggleOutcome

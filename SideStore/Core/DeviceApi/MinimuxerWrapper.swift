@@ -287,6 +287,31 @@ public func ensureMinimuxerReady() async throws {
     }
 }
 
+/// Pipeline preflight: loopback TCP reachability gate (the same gate
+/// e5 uses), not the full isReady UDID handshake. The handshake flakes
+/// on cellular for seconds at a time even while the bare TCP probe to
+/// the same peer succeeds, so gating the pipeline on it failed refreshes
+/// at preflight before e5 ever ran — and only when the Cellular Refresh
+/// master switch was OFF (switch ON skipped this check entirely). The
+/// switch only controls whether the refresh toggles cellular data, not
+/// how strict the readiness gate is, so the gate is the same either way.
+/// A genuinely unreachable loopback still fails fast with the loopback
+/// error. The WireGuard conflict check is kept (same as
+/// ensureMinimuxerReady). ensureMinimuxerReady itself is untouched:
+/// the safeFetchUDID / safeDebugApp / safeDumpProfiles callers still
+/// use it, and their operations surface a handshake failure with their
+/// own error when it really happens.
+func ensureLoopbackReady() async throws {
+    if CellularRefreshManager.shared.isEnabled && UserDefaults.standard.enableEMPforWireguard {
+        throw OperationError.invalidVPN(
+            reason: "WireGuard VPN is not supported with Cellular Refresh because iOS pauses the WireGuard tunnel when cellular data is toggled off."
+        )
+    }
+    guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.0) else {
+        throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+    }
+}
+
 extension MinimuxerError {
     var asOperationError: OperationError {
         switch self {

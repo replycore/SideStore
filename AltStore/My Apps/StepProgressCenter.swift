@@ -140,6 +140,67 @@ final class StepProgressCenter: ObservableObject {
         }
     }
 
+    /// Re-evaluate the kind of the current refresh task from live state.
+    /// The kind is snapshotted when the refresh begins, but the actual
+    /// toggle decision is made later (after fetching profiles) and reads
+    /// the live override-reachability flag — if the flag flips in between
+    /// (cellular route flap), the card and the behaviour disagree (a
+    /// 4-step direct card while the refresh actually jumps to Shortcuts,
+    /// or a 6-step jumps card whose toggle steps never advance). Callers
+    /// at the toggle decision point pass the freshly computed kind; if it
+    /// differs, the step sequence is swapped and the current step is
+    /// mapped to the equivalent position in the new sequence. A no-op
+    /// when there is no current refresh task, the kind is unchanged, or
+    /// the task already finished.
+    func updateKind(_ kind: StepProgressKind) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, var task = self.currentTask, !task.isFinished else { return }
+            switch task.kind {
+            case .refreshWiFi, .refreshCellularDirect, .refreshCellularJumps:
+                break
+            default:
+                return
+            }
+            guard task.kind != kind else { return }
+            let mappedStep = Self.mappedStep(from: task.currentStep, oldKind: task.kind, newKind: kind)
+            task = StepProgressTask(id: task.id, kind: kind, basePrompt: task.basePrompt,
+                                    steps: Self.steps(for: kind), currentStep: mappedStep,
+                                    isFinished: task.isFinished)
+            self.replaceTopTask(task)
+        }
+    }
+
+    /// Map a step index between the 4-step (WiFi/direct) and 6-step
+    /// (jumps) sequences. Jumps: 0 准备， 1 获取描述文件， 2 关数据，
+    /// 3 注入描述文件， 4 开数据， 5 完成. Direct/WiFi: 0 准备，
+    /// 1 获取描述文件， 2 注入描述文件， 3 完成. A skipped toggle lands
+    /// on the step before it (fetch done, injection not started); a
+    /// completed injection lands on 完成.
+    private static func mappedStep(from step: Int, oldKind: StepProgressKind, newKind: StepProgressKind) -> Int {
+        let oldIsJumps = oldKind == .refreshCellularJumps
+        let newIsJumps = newKind == .refreshCellularJumps
+        if oldIsJumps == newIsJumps { return step }
+        if oldIsJumps {
+            // 6 steps -> 4 steps.
+            switch step {
+            case 0: return 0
+            case 1: return 1
+            case 2: return 1
+            case 3: return 2
+            case 4: return 3
+            default: return 3
+            }
+        } else {
+            // 4 steps -> 6 steps.
+            switch step {
+            case 0: return 0
+            case 1: return 1
+            case 2: return 3
+            default: return 5
+            }
+        }
+    }
+
     /// Mark a task FAILED: unlike finish(_:), do NOT advance to the
     /// terminal step. finish(_:) jumps currentStep to the last step,
     /// so a failed update showed all four download steps orange

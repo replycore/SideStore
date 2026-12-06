@@ -571,37 +571,15 @@ final class AppManager: ObservableObject, @unchecked Sendable
     
     /// Which refresh step sequence the My Apps progress card shows.
     /// Determined from live state, not from the caller's method.
-    /// Priority (highest first), matching turnOffDataIfNeeded, where
-    /// the Silent guard also comes first: Silent ON always means the
-    /// 4-step direct sequence (no toggle ever happens — the workflow
-    /// coordinator toggle path, requestToggleAndWait, is never
-    /// reached under Silent, because turnOffDataIfNeeded returns at
-    /// the Silent guard before the coordinator branch and
-    /// turnOnDataIfNeeded has nothing to restore); then a four-step
-    /// workflow session owns the data toggle (jumps); then WiFi
-    /// needs no toggle; then an override set + reachable refreshes
-    /// directly in-app; otherwise the two Shortcuts jumps. The
-    /// toggle steps （关数据/开数据） are shown ONLY when a data
-    /// toggle will actually happen.
+    /// Delegates to CellularRefreshManager.currentRefreshKind so the
+    /// card kind and the toggle decision (turnOffDataIfNeeded) share
+    /// one priority order and can never drift apart: Silent first,
+    /// then WiFi, then a workflow session, then an override set +
+    /// reachable, otherwise the Shortcuts jumps. The toggle steps
+    /// （关数据/开数据） are shown ONLY when a data toggle will
+    /// actually happen.
     private func refreshProgressKind() -> StepProgressKind {
-        // Silent first: it outranks everything, matching
-        // turnOffDataIfNeeded. With Silent ON no data toggle ever
-        // happens, so the kind must be direct (4 steps) even when a
-        // workflow session is active; returning jumps there would
-        // show 关数据/开数据 steps that never execute.
-        if CellularRefreshManager.shared.isSilent {
-            return .refreshCellularDirect
-        }
-        if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
-            return .refreshCellularJumps
-        }
-        if minimuxer.network.isWifiSatisfied {
-            return .refreshWiFi
-        }
-        if CellularRefreshManager.shared.directRefreshOverrideActive {
-            return .refreshCellularDirect
-        }
-        return .refreshCellularJumps
+        return CellularRefreshManager.shared.currentRefreshKind()
     }
 
     private func refreshProgressPrompt(for kind: StepProgressKind) -> String {
@@ -662,7 +640,12 @@ final class AppManager: ObservableObject, @unchecked Sendable
                     RefreshAttempt.record(method: method, result: .failure(error))
                 }
                 if let stepTaskID = stepTaskID {
-                    StepProgressCenter.shared.finish(stepTaskID)
+                    // Failure leaves the bar at the step where it
+                    // stopped instead of jumping to all-complete (a
+                    // failed refresh used to show all steps orange
+                    // while the toast reported failure). Same as
+                    // update().
+                    StepProgressCenter.shared.fail(stepTaskID)
                 }
                 let results = Dictionary(uniqueKeysWithValues: installedApps.map { ($0.bundleIdentifier, Result<InstalledApp, Error>.failure(error)) })
                 actualGroup.completionHandler?(results)
@@ -710,7 +693,13 @@ final class AppManager: ObservableObject, @unchecked Sendable
         let stepTaskID = StepProgressCenter.shared.begin(kind: .download, prompt: installedApp.name)
 
         return self.pipelineRunner.performSingleOperation(.reinstall(installedApp), handler: pipelineHandler, dbContext: dbContext, completionHandler: { result in
-            StepProgressCenter.shared.finish(stepTaskID)
+            // Success shows the terminal step; failure leaves the bar
+            // at the step where it stopped instead of jumping to
+            // all-complete (same as update()).
+            switch result {
+            case .success: StepProgressCenter.shared.finish(stepTaskID)
+            case .failure: StepProgressCenter.shared.fail(stepTaskID)
+            }
             completionHandler(result)
         })
     }

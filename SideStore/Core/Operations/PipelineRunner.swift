@@ -143,9 +143,13 @@ final class PipelineRunner: Sendable
             }
         }
         
-        /* Minimuxer Readiness Check */
+        /* Minimuxer Readiness Check: loopback TCP gate (same as e5),
+           not the full isReady UDID handshake — see
+           ensureLoopbackReady. The handshake flakes on cellular even
+           while the TCP probe succeeds, so the old gate failed the
+           pipeline at preflight whenever the master switch was OFF. */
         do {
-            try await ensureMinimuxerReady()
+            try await ensureLoopbackReady()
         } catch let opError as OperationError {
             group.error = opError
             for operation in operations {
