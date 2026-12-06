@@ -225,18 +225,29 @@ final class HealthCheckViewModel: ObservableObject {
 
     /// One-shot overall verdict for the My Apps health
     /// indicator: runs the same single diagnostic pass this
-    /// page opens with, then reduces the five core statuses
-    /// the way the page's rows read. DDI/JIT is deliberately
+    /// page opens with, then reduces the four core statuses
+    /// the way the page's rows read (network, VPN tunnel,
+    /// device reachability, pairing file). IPSec is not
+    /// part of the verdict when it does not apply —
+    /// Remote Pairing, or below iOS 26.4 — because a nil
+    /// there means "not applicable", not "unknown"; it only
+    /// joins the verdict when it has a value. A utun-only
+    /// verdict would also turn the indicator green with a
+    /// broken pairing or a dead Ping, so the four core
+    /// items stay in the verdict. DDI/JIT is deliberately
     /// not part of this verdict — an unmounted DDI must not
     /// turn the indicator red. Any core failure is unhealthy;
-    /// all five core statuses satisfied is healthy; anything
+    /// all judged statuses satisfied is healthy; anything
     /// else (muxer not started, pairing not loaded — the
     /// all-unknown table) stays undetermined.
     func evaluateOverallHealth() async -> Bool? {
         let metrics = await self.fetchMetrics()
         let status = self.computeStatuses(metrics)
-        let statuses: [Bool?] = [status.netSat, status.vpnSat, status.ipsecSat,
+        var statuses: [Bool?] = [status.netSat, status.vpnSat,
                                  status.pingSat, status.pairingSat]
+        if let ipsecSat = status.ipsecSat {
+            statuses.append(ipsecSat)
+        }
         if statuses.contains(where: { $0 == false }) { return false }
         if statuses.allSatisfy({ $0 == true }) { return true }
         return nil
