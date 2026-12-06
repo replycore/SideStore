@@ -147,6 +147,13 @@ open class CompositeDataSource<ContentType, CellType: UIView & CellContentCell, 
 
     open override func configureCell(_ cell: CellType, at indexPath: IndexPath) {
         guard let resolved = resolve(indexPath) else { return }
+        // The resolved section can still hold a stale item: the
+        // fetched-results controller may have dropped the object
+        // (e.g. a failed update removed the entry) while the
+        // collection view still asks for it. item(at:) would throw
+        // "no object at index 0 in section at index 0", so skip
+        // configuration when the path is no longer valid.
+        guard isValidIndexPath(indexPath) else { return }
         
         if resolved.dataSource.anyIsDynamic {
             resolved.dataSource.configureAnyCell(cell, at: resolved.indexPath)
@@ -247,6 +254,11 @@ open class CompositeCollectionViewPrefetchingDataSource<ContentType, PrefetchCon
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Same stale-path guard as configureCell above: the item may
+        // have left the fetched-results controller while the cell is
+        // being configured (e.g. during a batch update after a failed
+        // update). Skip instead of crashing in object(at:).
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)
@@ -342,6 +354,8 @@ open class CompositeTableViewPrefetchingDataSource<ContentType, PrefetchContentT
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Same stale-path guard as the collection-view version above.
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)

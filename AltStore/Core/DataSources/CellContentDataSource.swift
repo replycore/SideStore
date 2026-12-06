@@ -212,6 +212,13 @@ open class CellContentDataSource<ContentType, CellType: UIView & CellContentCell
     }
 
     open func configureCell(_ cell: CellType, at indexPath: IndexPath) {
+        // The index path can be stale by the time the collection view
+        // configures the cell (e.g. a failed update removed the entry
+        // while a reload was pending). item(at:) on a fetched-results
+        // data source throws an uncatchable "no object at index 0 in
+        // section at index 0" for an out-of-range path, so skip
+        // configuration instead of crashing.
+        guard isValidIndexPath(indexPath) else { return }
         cellConfigurationHandler(cell, item(at: indexPath), indexPath)
     }
 

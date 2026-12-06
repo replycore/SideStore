@@ -160,6 +160,25 @@ open class FetchedResultsDataSource<ContentType: NSManagedObject, CellType: UIVi
         return liveFetchLimit > 0 ? min(count, liveFetchLimit) : count
     }
     public override func item(at indexPath: IndexPath) -> ContentType { fetchedResultsController.object(at: indexPath) }
+
+    /// Bounds-check against the fetched-results controller itself.
+    /// `object(at:)` throws an NSException ("no object at index 0 in
+    /// section at index 0") when the index path is out of range, and
+    /// that exception cannot be caught in Swift — so every caller
+    /// that can receive a stale index path (a reload with a captured
+    /// path, a cell configured during a batch update) must check this
+    /// first. Reads the controller's current sections, so it reflects
+    /// the objects that are actually there right now.
+    public override func isValidIndexPath(_ indexPath: IndexPath) -> Bool {
+        performFetchIfNeeded()
+        guard let sections = fetchedResultsController.sections,
+              indexPath.section >= 0, indexPath.section < sections.count else {
+            return false
+        }
+        let count = sections[indexPath.section].numberOfObjects
+        let limit = liveFetchLimit > 0 ? liveFetchLimit : Int.max
+        return indexPath.item >= 0 && indexPath.item < min(count, limit)
+    }
     public override func filterContent(with predicate: NSPredicate?) {
         let proxyPredicate = ProxyPredicate(predicate: predicate, externalPredicate: self.externalPredicate)
         fetchedResultsController.fetchRequest.predicate = proxyPredicate
@@ -344,6 +363,10 @@ open class FetchedResultsCollectionViewPrefetchingDataSource<ContentType: NSMana
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Stale-path guard (see configureCell above): the item may
+        // have left the fetched-results controller while this cell
+        // was being configured.
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)
@@ -419,6 +442,10 @@ open class FetchedResultsTableViewPrefetchingDataSource<ContentType: NSManagedOb
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Stale-path guard (see configureCell above): the item may
+        // have left the fetched-results controller while this cell
+        // was being configured.
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)

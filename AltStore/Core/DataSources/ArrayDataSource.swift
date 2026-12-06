@@ -66,6 +66,10 @@ open class ArrayCollectionViewPrefetchingDataSource<ContentType, PrefetchContent
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Stale-path guard: the item may have left the array while
+        // this cell was being configured; the subscript below traps
+        // on an out-of-range path.
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)
@@ -141,6 +145,10 @@ open class ArrayTableViewPrefetchingDataSource<ContentType, PrefetchContentType>
         
         prefetchTasks[indexPath]?.cancel()
         
+        // Stale-path guard: the item may have left the array while
+        // this cell was being configured; the subscript below traps
+        // on an out-of-range path.
+        guard isValidIndexPath(indexPath) else { return }
         let item = self.item(at: indexPath)
         if let cached = prefetchItemCache.object(forKey: item as AnyObject) as? PrefetchContentType {
             self.prefetchCompletionHandler?(cell, cached, indexPath, nil)

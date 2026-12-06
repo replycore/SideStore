@@ -761,7 +761,15 @@ private extension MyAppsViewController
             
             cell.bannerView.button.isIndicatingActivity = false
             cell.updateButton.isIndicatingActivity = false
-            cell.updateButton.progress = nil
+            // Re-attach the live download progress (if any) instead of
+            // always clearing it: the download lives in AppManager,
+            // not in the cell, so a re-configuration — e.g. switching
+            // tabs and back — must show the spinner again while the
+            // download is still running, and only clear it when the
+            // download has finished or failed (AppManager clears the
+            // progress then). Unconditionally nil-ing here is what
+            // made the update button stop spinning on tab switch.
+            cell.updateButton.progress = AppManager.shared.installationProgress(for: installedApp)
             cell.bannerView.configure(for: app, action: .update)
             
             var versionText = latestSupportedVersion.localizedVersion
@@ -1328,12 +1336,22 @@ private extension MyAppsViewController
                 switch result
                 {
                 case .failure(let error) where error is CancellationError:
-                    self.collectionView.reloadItems(at: [indexPath])
+                    // The index path was captured at tap time; by the
+                    // time the download fails the update entry may
+                    // already be gone from the updates section, and
+                    // reloadItems on a stale path crashes in
+                    // object(at:) ("no object at index 0 in section
+                    // at index 0"). Only reload when it is still valid.
+                    if self.dataSource.isValidIndexPath(indexPath) {
+                        self.collectionView.reloadItems(at: [indexPath])
+                    }
                     
                 case .failure(let error):
                     ToastView(error: error, opensLog: true).show(in: self)
                     
-                    self.collectionView.reloadItems(at: [indexPath])
+                    if self.dataSource.isValidIndexPath(indexPath) {
+                        self.collectionView.reloadItems(at: [indexPath])
+                    }
                     
                 case .success:
                     debugLog("Updated app: \(installedApp.bundleIdentifier)")
@@ -1494,6 +1512,9 @@ private extension MyAppsViewController
     {
         guard let cell = collectionView.cellForItem(at: indexPath) as? InstalledAppCollectionViewCell else { return }
         
+        // Same stale-path guard as updateApp(_:) below: the item may
+        // have left the data source since the index path was captured.
+        guard self.dataSource.isValidIndexPath(indexPath) else { return }
         let installedApp = self.dataSource.item(at: indexPath)
         self.dataSource.cellConfigurationHandler(cell, installedApp, indexPath)
         
