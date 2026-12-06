@@ -320,6 +320,23 @@ struct RefreshAllAppsWorkflowIntent: AppIntent
         }
 
         let pending = CellularWorkflowHandoff.takePendingRequest()
+
+        // 自动续签绝不跳快捷指令：宿主（打开 LC 触发的自动续签）在
+        // 入场券的 continuation 里写 "autoRefresh" 标记这次调用。
+        // 若当前状态下管线会走数据切换（蜂窝 + 静默关 + 无可用覆盖，
+        // 或有进行中的工作流会话——那时切换归工头管），整轮跳过：
+        // 不跑管线、不发通知、不记步进卡。结果纸条记 state
+        // "skippedNoJumps"，宿主看到后不记成功也不记尝试，下次打
+        // 开 LC 再试（可能已在 Wi-Fi 下或已打开静默）。快捷指令的
+        // 「开始Wi-Fi续签」（continuation 为空）不受影响，手动续签
+        // 照旧可以跳转。
+        if pending?.continuation == "autoRefresh",
+           CellularRefreshManager.shared.currentRefreshKind() == .refreshCellularJumps
+        {
+            CellularWorkflowHandoff.writeResultNote(.init(nonce: pending?.nonce, kind: "refreshAll", continuation: "", cellularEnabled: false, finished: true, state: "skippedNoJumps", taskId: "", sequence: 0, boolValue: false, refreshedCount: nil, errorMessage: nil))
+            return .result(value: 0)
+        }
+
         do
         {
             let refreshedCount = try await Self.refreshAllApps(nonce: pending?.nonce)
