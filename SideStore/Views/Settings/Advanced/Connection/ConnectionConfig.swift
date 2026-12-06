@@ -28,6 +28,15 @@ final class ConnectionConfig: ObservableObject {
     }
     @Published var overrideTunnelPeerReachable: Bool = false
 
+    /// User-configured exclusion list for auto-discovery: single IPs
+    /// (e.g. 100.73.228.125) or CIDR ranges (e.g. 100.64.0.0/10).
+    /// Auto-discovery never picks these as the device peer; the
+    /// override IP above is user-specified and is NOT excluded.
+    /// Empty by default — the user adds what they need.
+    @Published var excludedPeerIPs: [String] = excludedPeerIPsStorage {
+        didSet { Self.excludedPeerIPsStorage = excludedPeerIPs }
+    }
+
     @Published var remoteServerIp: String = remoteServerIPStorage {
         didSet { Self.remoteServerIPStorage = remoteServerIp }
     }
@@ -49,6 +58,11 @@ final class ConnectionConfig: ObservableObject {
     private static var overrideIPStorage: String {
         get { UserDefaults.standard.tunnelOverridePeerIp ?? defaultOverrideIP }
         set { UserDefaults.standard.tunnelOverridePeerIp = newValue }
+    }
+
+    private static var excludedPeerIPsStorage: [String] {
+        get { UserDefaults.standard.excludedPeerIPs }
+        set { UserDefaults.standard.excludedPeerIPs = newValue }
     }
 
     private static var remoteServerIPStorage: String {
@@ -102,6 +116,11 @@ extension UserDefaults {
     @objc var tunnelOverridePeerIp: String? {
         get { self.string(forKey: "TunnelOverridePeerIp") }
         set { self.set(newValue, forKey: "TunnelOverridePeerIp") }
+    }
+
+    var excludedPeerIPs: [String] {
+        get { self.stringArray(forKey: "ExcludedPeerIPs") ?? [] }
+        set { self.set(newValue, forKey: "ExcludedPeerIPs") }
     }
 
     @objc var remoteServerIp: String? {

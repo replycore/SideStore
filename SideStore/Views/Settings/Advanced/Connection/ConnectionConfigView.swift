@@ -59,6 +59,8 @@ struct ConnectionConfigView: View {
     @ObservedObject private var config = ConnectionConfig.shared
     @State private var draftUseLocalVPN: Bool = ConnectionConfig.shared.useLocalVPN
     @State private var draftOverrideTunnelPeerIp: String = ConnectionConfig.shared.overrideTunnelPeerIp
+    @State private var draftExcludedPeerIPs: [String] = ConnectionConfig.shared.excludedPeerIPs
+    @State private var draftNewExclusion: String = ""
     @State private var draftRemoteServerIp: String = ConnectionConfig.shared.remoteServerIp
     @State private var draftRemotePairingPortOverride: String = ""
     @State private var draftWireGuardServerHost: String = ConnectionConfig.shared.wireguardServerHost
@@ -126,6 +128,34 @@ struct ConnectionConfigView: View {
                             Text("'Device IP' and 'RemotePair Port' are optional and if specified should match exactly as in the target VPN's config or Leave empty to prefer auto-discovery/default port \(String(AppConstants.Minimuxer.remotePairingPort)).")
                         }
                     }
+
+                    Section {
+                        ForEach(draftExcludedPeerIPs, id: \.self) { entry in
+                            HStack {
+                                Text(entry)
+                                    .foregroundColor(.primary)
+                                Spacer()
+                            }
+                        }
+                        .onDelete { offsets in
+                            draftExcludedPeerIPs.remove(atOffsets: offsets)
+                        }
+                        HStack {
+                            TextField("IP or CIDR, e.g. 100.64.0.0/10", text: $draftNewExclusion)
+                                .keyboardType(.numbersAndPunctuation)
+                                .onChange(of: draftNewExclusion) { newValue in
+                                    draftNewExclusion = newValue.filter { "0123456789./".contains($0) }
+                                }
+                            SButton("Add") {
+                                addExclusionEntry()
+                            }
+                            .disabled(draftNewExclusion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    } header: {
+                        Text("Excluded Peer IPs")
+                    } footer: {
+                        Text("Auto-discovery never picks these as the device peer — not even for probing. One IP (e.g. 100.73.228.125) or CIDR range (e.g. 100.64.0.0/10) per entry; swipe left on an entry to delete it. Your Device IP override above is not affected.")
+                    }
                 } else {
                     Section {
                         networkConfigRow(
@@ -189,6 +219,8 @@ struct ConnectionConfigView: View {
             .onAppear {
                 draftUseLocalVPN = config.useLocalVPN
                 draftOverrideTunnelPeerIp = config.overrideTunnelPeerIp
+                draftExcludedPeerIPs = config.excludedPeerIPs
+                draftNewExclusion = ""
                 draftRemoteServerIp = config.remoteServerIp
                 let portOverride = UserDefaults.standard.remotePairingPortOverride
                 draftRemotePairingPortOverride = (portOverride > 0 && portOverride <= 65535) ? String(portOverride) : ""
@@ -265,6 +297,36 @@ struct ConnectionConfigView: View {
         return inet_pton(AF_INET6, clean, &sin6.sin6_addr) == 1
     }
 
+    /// A single IPv4 address (e.g. 100.73.228.125) or a CIDR range
+    /// (e.g. 100.64.0.0/10) for the peer-exclusion list.
+    private func isValidExclusionEntry(_ value: String) -> Bool {
+        let clean = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return false }
+        if let slash = clean.firstIndex(of: "/") {
+            let base = String(clean[..<slash])
+            let prefixText = String(clean[clean.index(after: slash)...])
+            guard let prefix = Int(prefixText), (0...32).contains(prefix) else { return false }
+            var sin = sockaddr_in()
+            return inet_pton(AF_INET, base, &sin.sin_addr) == 1
+        }
+        var sin = sockaddr_in()
+        return inet_pton(AF_INET, clean, &sin.sin_addr) == 1
+    }
+
+    private func addExclusionEntry() {
+        let clean = draftNewExclusion.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        guard isValidExclusionEntry(clean) else {
+            validationError = "Enter a single IP (e.g. 100.73.228.125) or a CIDR range (e.g. 100.64.0.0/10)."
+            showValidationErrorAlert = true
+            return
+        }
+        if !draftExcludedPeerIPs.contains(clean) {
+            draftExcludedPeerIPs.append(clean)
+        }
+        draftNewExclusion = ""
+    }
+
     private func validateInputs() -> String? {
         let acceptIPv6 = UserDefaults.standard.acceptIPv6ConnectionConfig
 
@@ -328,6 +390,7 @@ struct ConnectionConfigView: View {
         }
         config.useLocalVPN = draftUseLocalVPN
         config.overrideTunnelPeerIp = draftOverrideTunnelPeerIp
+        config.excludedPeerIPs = draftExcludedPeerIPs
         config.remoteServerIp = draftRemoteServerIp
         config.wireguardServerHost = draftWireGuardServerHost.trimmingCharacters(in: .whitespaces)
         config.wireguardServerPort = UInt16(draftWireGuardServerPort)!

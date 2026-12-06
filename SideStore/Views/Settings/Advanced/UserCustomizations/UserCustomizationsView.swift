@@ -9,6 +9,19 @@
 import SwiftUI
 import Minimuxer
 
+/// Localized string from the bundle that owns this file's code.
+/// `Text(String)` renders verbatim: a `String` value never goes through
+/// `Localizable.strings`, so rows passed as `String` showed English even
+/// though the keys exist in `zh-Hans.lproj`. Resolving explicitly here
+/// fixes the row. `Bundle(for:)` is the SideStore bundle both standalone
+/// and when SideStore runs as a LiveContainer guest framework, so this
+/// does not depend on which bundle is main. (`Bundle(for:)` needs a
+/// class; CellularRefreshManager lives in the same target/bundle as
+/// this view, and these rows describe its silent-refresh behaviour.)
+private func userCustomizationsLocalized(_ key: String) -> String {
+    NSLocalizedString(key, tableName: nil, bundle: Bundle(for: CellularRefreshManager.self), value: key, comment: "")
+}
+
 struct UserCustomizationsView: View {
     // Observed so the rows that read the theme color directly
     // (theme swatch, checkmarks) repaint when it changes.
@@ -419,8 +432,8 @@ struct UserCustomizationsView: View {
                 }
             )) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Silent Cellular Refresh")
-                    Text("Skip the Shortcuts data toggle and refresh directly over the loopback with data left on")
+                    Text(userCustomizationsLocalized("Silent Cellular Refresh"))
+                    Text(userCustomizationsLocalized("Skip the Shortcuts data toggle and refresh directly over the loopback with data left on"))
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                 }

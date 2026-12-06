@@ -1731,10 +1731,12 @@
 "Signing Rules (%d)" = "签名规则（%d）";
 "Signing certificate & device registration pending" = "尚需配置签名证书并注册设备";
 "Signing certificate mismatch detected." = "检测到签名证书不匹配。";
+"Silent Cellular Refresh" = "静默蜂窝刷新";
 "Size" = "大小";
 "Skip" = "跳过";
 "Skip & Continue" = "跳过并继续";
 "Skip Uncopyable Backup Files" = "跳过无法复制的备份文件";
+"Skip the Shortcuts data toggle and refresh directly over the loopback with data left on" = "跳过快捷指令切换数据，保持蜂窝数据开启，直接通过回环刷新";
 "Sleep Proxy Server" = "睡眠代理服务器";
 "Social" = "社交";
 "Software Licenses" = "开源软件许可";

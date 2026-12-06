@@ -53,7 +53,12 @@ class MyAppsViewController: UICollectionViewController
     // (at the old "本地回环" pill position). Both are driven by
     // StepProgressCenter and are only visible while a task is
     // running; the card disappears when the task finishes.
+    // A second card lives in the "有更新" section header so the
+    // same task is visible while updating from that section too:
+    // both cards show the one shared StepProgressCenter.currentTask,
+    // never two tasks.
     private var stepProgressCardView: StepProgressCardView?
+    private var updatesStepProgressCardView: StepProgressCardView?
     private var stepProgressPillView: UIView?
     private var stepProgressPillDotView: UIView?
     private var stepProgressPillLabel: UILabel?
@@ -389,6 +394,23 @@ class MyAppsViewController: UICollectionViewController
         self.stepProgressCardView = card
     }
 
+    /// Second card for the "有更新" section header. A UIView can
+    /// only have one superview, so the two headers cannot share the
+    /// single card above — but both cards are fed the same shared
+    /// StepProgressCenter.currentTask, so they always show the same
+    /// task in sync.
+    private func ensureUpdatesStepProgressCard()
+    {
+        guard self.updatesStepProgressCardView == nil else { return }
+        let card = StepProgressCardView()
+        card.translatesAutoresizingMaskIntoConstraints = false
+        card.isHidden = true
+        NSLayoutConstraint.activate([
+            card.heightAnchor.constraint(equalToConstant: StepProgressCardView.cardHeight),
+        ])
+        self.updatesStepProgressCardView = card
+    }
+
     /// Follow the shared center: show the task's steps in the card
     /// and its prompt in the nav-bar pill, or hide both when idle.
     /// The active-apps header grows to fit the card while a task is
@@ -400,11 +422,15 @@ class MyAppsViewController: UICollectionViewController
             self.ensureStepProgressCard()
             self.stepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
             self.stepProgressCardView?.isHidden = false
+            self.ensureUpdatesStepProgressCard()
+            self.updatesStepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
+            self.updatesStepProgressCardView?.isHidden = false
             self.showStepProgressPill(prompt: task.displayPrompt)
         }
         else
         {
             self.stepProgressCardView?.isHidden = true
+            self.updatesStepProgressCardView?.isHidden = true
             self.hideStepProgressPill()
         }
         self.collectionView.collectionViewLayout.invalidateLayout()
@@ -2288,9 +2314,43 @@ extension MyAppsViewController
                     headerView.button.titleLabel?.transform = CGAffineTransform.identity.rotated(by: .pi)
                 }
                 
-                headerView.isHidden = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 <= maximumCollapsedUpdatesCount)
+                headerView.isHidden = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 <= maximumCollapsedUpdatesCount) && StepProgressCenter.shared.currentTask == nil
+                // ^ A running task keeps the header visible even with
+                // few updates: otherwise the header would stay hidden
+                // (and reserve a blank 98pt gap) exactly when the
+                // card in it is needed.
                 
                 headerView.button.layoutIfNeeded()
+
+                // Inline step progress card, same shared task as the
+                // active-apps header's card: embedded below the
+                // chevron button row (the button stays pinned to the
+                // header's top, so the card hangs off its bottom
+                // instead of the header's top). Same move-to-dequeued-
+                // header pattern as the active-apps card; the height
+                // constraint lives on the card itself (created once
+                // in ensureUpdatesStepProgressCard).
+                if let card = self.updatesStepProgressCardView
+                {
+                    if card.superview != headerView
+                    {
+                        headerView.addSubview(card)
+                        NSLayoutConstraint.activate([
+                            card.leadingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.leadingAnchor),
+                            card.trailingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.trailingAnchor),
+                            card.topAnchor.constraint(equalTo: headerView.button.bottomAnchor, constant: StepProgressCardView.gapBelowCard),
+                        ])
+                    }
+                    if let task = StepProgressCenter.shared.currentTask
+                    {
+                        card.configure(steps: task.steps, currentStep: task.currentStep)
+                        card.isHidden = false
+                    }
+                    else
+                    {
+                        card.isHidden = true
+                    }
+                }
             }
             
             return headerView
@@ -2831,6 +2891,15 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         {
         case .noUpdates: return .zero
         case .updates:
+            // While a task is running, the header also grows to fit
+            // the inline step progress card below the chevron row
+            // (26pt button row + gap + 60pt card), so an update
+            // started from this section shows its steps right here;
+            // when idle the height is exactly what it was before.
+            if StepProgressCenter.shared.currentTask != nil
+            {
+                return CGSize(width: collectionView.bounds.width, height: 26 + StepProgressCardView.gapBelowCard + StepProgressCardView.cardHeight)
+            }
             let height: CGFloat = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 > maximumCollapsedUpdatesCount) ? 26 : 0
             return CGSize(width: collectionView.bounds.width, height: height)
             
