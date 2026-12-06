@@ -30,6 +30,66 @@ public class DeveloperPortalProxy {
         try await AuthManager.shared.getAuthenticatedSession()
     }
 
+    /// Transient Apple "session expired" rejections are not a dead
+    /// session. Apple's developer API answers "Your session has
+    /// expired. Please log in." — which SideSign surfaces as
+    /// ServerError.underlyingError(code: -1, message: detail) — whenever
+    /// a request's auth does not validate, and that happens transiently
+    /// when the Anisette one-time password is stale: the same session
+    /// works moments later with fresh Anisette data (2026-12-05, and
+    /// the 3.8.15.92 in-app beta update that failed on it). A single
+    /// such rejection must not fail a whole update. Retry the session
+    /// fetch + portal call a bounded number of times, with a FRESH
+    /// Anisette fetch each attempt: SideSign caches remote Anisette
+    /// data for 30 s, so the cache is cleared before retrying —
+    /// otherwise the retry would reuse the same stale one-time
+    /// password and fail identically. A genuinely expired session
+    /// (revoked token) fails every attempt and is still thrown
+    /// unchanged, so the retry cannot mask a real expiry. Only
+    /// transient failures are retried; hard auth/quota errors
+    /// (wrong credentials, 9120, …) throw immediately. The retry is
+    /// in this shared proxy, so refresh benefits from the same
+    /// transient tolerance — the success path is untouched, and only
+    /// would-be failures get another chance.
+    private func retryTransientSessionError<T>(_ operation: () async throws -> T) async throws -> T {
+        var attempt = 1
+        while true {
+            do {
+                return try await operation()
+            } catch {
+                guard Self.isTransientSessionError(error), attempt < 3 else {
+                    throw error
+                }
+                debugLog("[DeveloperPortalProxy] Transient session error on attempt \(attempt)/3, retrying with fresh Anisette data: \(error.localizedDescription)")
+                // Force a fresh Anisette fetch on the next attempt —
+                // without this the 30 s remote cache would hand back
+                // the same stale one-time password.
+                SideSign.AnisetteDataManager.shared.clearCache()
+                attempt += 1
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                try Task.checkCancellation()
+            }
+        }
+    }
+
+    private static func isTransientSessionError(_ error: Error) -> Bool {
+        // Apple's "session expired" rejection of a stale Anisette
+        // one-time password (SideSign: ServerError.underlyingError
+        // code -1, message is Apple's detail string).
+        if let serverError = error as? SideSign.ServerError,
+           case .underlyingError(let code, let message) = serverError,
+           code == -1,
+           message.localizedCaseInsensitiveContains("session has expired") {
+            return true
+        }
+        // The Anisette fetch itself failed (remote server hiccup) —
+        // also transient; the next attempt re-fetches.
+        if error is SideSign.AnisetteError { return true }
+        // Plain network transient (timeout, dropped connection).
+        if error is URLError { return true }
+        return false
+    }
+
     private func getTeam(_ team: ALTTeam? = nil) async throws -> ALTTeam {
         if let team { return team }
         return try await AuthManager.shared.getAuthenticatedTeam()
@@ -95,9 +155,11 @@ public class DeveloperPortalProxy {
     }
 
     public func fetchAppIDs(team: ALTTeam? = nil) async throws -> [ALTAppID] {
-        let session = try await self.getSession()
-        let team = try await self.getTeam(team)
-        return try await ALTAppleAPI.shared.fetchAppIDs(for: team, session: session)
+        return try await self.retryTransientSessionError {
+            let session = try await self.getSession()
+            let team = try await self.getTeam(team)
+            return try await ALTAppleAPI.shared.fetchAppIDs(for: team, session: session)
+        }
     }
 
     public func fetchAppIDs(for team: ALTTeam) async throws -> [ALTAppID] {
@@ -180,9 +242,11 @@ public class DeveloperPortalProxy {
     }
 
     public func downloadProvisioningProfile(for appID: ALTAppID, isTeamProfile: Bool = true, deviceType: ALTDeviceType = DeveloperPortalProxy.currentDeviceType, team: ALTTeam? = nil) async throws -> ALTProvisioningProfile {
-        let session = try await self.getSession()
-        let team = try await self.getTeam(team)
-        return try await ALTAppleAPI.shared.downloadProvisioningProfile(for: appID, isTeamProfile: isTeamProfile, deviceType: deviceType, team: team, session: session)
+        return try await self.retryTransientSessionError {
+            let session = try await self.getSession()
+            let team = try await self.getTeam(team)
+            return try await ALTAppleAPI.shared.downloadProvisioningProfile(for: appID, isTeamProfile: isTeamProfile, deviceType: deviceType, team: team, session: session)
+        }
     }
 
     public func downloadProvisioningProfile(for appID: ALTAppID, isTeamProfile: Bool = true, type: ALTProfileType, team: ALTTeam? = nil) async throws -> ALTProvisioningProfile {

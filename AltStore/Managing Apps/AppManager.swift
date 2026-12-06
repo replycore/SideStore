@@ -554,7 +554,15 @@ final class AppManager: ObservableObject, @unchecked Sendable
             handler: pipelineHandler, 
             dbContext: dbContext, 
             completionHandler: { result in
-                StepProgressCenter.shared.finish(stepTaskID)
+                // Success shows the terminal step; failure leaves the
+                // bar at the step where it stopped instead of jumping
+                // to all-complete (a failed update used to show all
+                // four download steps orange while the toast reported
+                // failure).
+                switch result {
+                case .success: StepProgressCenter.shared.finish(stepTaskID)
+                case .failure: StepProgressCenter.shared.fail(stepTaskID)
+                }
                 completionHandler(result)
             }
         )

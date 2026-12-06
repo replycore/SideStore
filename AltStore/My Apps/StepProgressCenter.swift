@@ -136,21 +136,50 @@ final class StepProgressCenter: ObservableObject {
             if self.currentTask?.id == id {
                 self.currentTask = task
             }
-            self.clearWorkItem?.cancel()
-            let workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                self.taskStack.removeAll { $0.id == id }
-                // A finished task displaced by a newer one has already
-                // had its moment; drop any finished tasks now on top
-                // so the bar cannot get stuck on a finished step.
-                while self.taskStack.last?.isFinished == true {
-                    self.taskStack.removeLast()
-                }
-                self.currentTask = self.taskStack.last
-            }
-            self.clearWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + self.finishVisibleDelay, execute: workItem)
+            self.hideTaskAfterDelay(id)
         }
+    }
+
+    /// Mark a task FAILED: unlike finish(_:), do NOT advance to the
+    /// terminal step. finish(_:) jumps currentStep to the last step,
+    /// so a failed update showed all four download steps orange
+    /// (准备 → 下载 → 签名 → 安装) while the toast reported failure —
+    /// the card claimed success. fail(_:) leaves currentStep where
+    /// the pipeline stopped, so the bar honestly shows the progress
+    /// reached (orange up to the failed step, grey after), then
+    /// hides after the same delay. Callers that know the outcome
+    /// use finish on success and fail on failure.
+    func fail(_ id: UUID) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            guard let index = self.taskStack.firstIndex(where: { $0.id == id }) else { return }
+            var task = self.taskStack[index]
+            task.isFinished = true
+            self.taskStack[index] = task
+            if self.currentTask?.id == id {
+                self.currentTask = task
+            }
+            self.hideTaskAfterDelay(id)
+        }
+    }
+
+    /// Shared hide-after-delay for a finished task: drop it after
+    /// finishVisibleDelay, revealing the next task on the stack.
+    private func hideTaskAfterDelay(_ id: UUID) {
+        self.clearWorkItem?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            self.taskStack.removeAll { $0.id == id }
+            // A finished task displaced by a newer one has already
+            // had its moment; drop any finished tasks now on top
+            // so the bar cannot get stuck on a finished step.
+            while self.taskStack.last?.isFinished == true {
+                self.taskStack.removeLast()
+            }
+            self.currentTask = self.taskStack.last
+        }
+        self.clearWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.finishVisibleDelay, execute: workItem)
     }
 
     /// Hide immediately, discarding every task. Used only for
