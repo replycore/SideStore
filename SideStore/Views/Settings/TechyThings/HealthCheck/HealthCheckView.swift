@@ -101,7 +101,16 @@ struct HealthCheckView: View {
                 
                 DependencyRow(
                     title: healthCheckLocalized("Pairing file"),
-                    subtitle: healthCheckLocalized(viewModel.isPairingFileVerified ? "Verified" : (viewModel.isPairingFileLoaded ? "Loaded (Connection down)" : "Unverified / Missing")),
+                    // Keep the subtitle consistent with the checkmark
+                    // (pairingSatisfied): a loaded pairing that is
+                    // satisfied via the TCP probe now reads "Verified"
+                    // instead of "Loaded (Connection down)", and a
+                    // genuinely invalid pairing reads "Unverified".
+                    subtitle: healthCheckLocalized(
+                        viewModel.pairingSatisfied == true ? "Verified"
+                        : viewModel.pairingSatisfied == false ? "Unverified / Missing"
+                        : viewModel.isPairingFileLoaded ? "Loaded (Connection down)" : "Unverified / Missing"
+                    ),
                     isSatisfied: viewModel.pairingSatisfied
                 )
             }

@@ -562,27 +562,33 @@ final class AppManager: ObservableObject, @unchecked Sendable
     }
     
     /// Which refresh step sequence the My Apps progress card shows.
-    /// Determined from live state, not from the caller's method: a
-    /// four-step workflow session owns the data toggle (jumps), WiFi
-    /// needs no toggle, an override set + reachable refreshes directly
-    /// in-app, otherwise the two Shortcuts jumps. The toggle steps
-    /// （关数据/开数据） are shown ONLY when a data toggle will
-    /// actually happen: Silent Cellular Refresh ON means the refresh
-    /// runs directly with data left on, so there is no toggle and the
-    /// card must use the 4-step direct sequence — showing the 6-step
-    /// jumps sequence under Silent would display two steps that never
-    /// execute (the bar would jump over them). Only Silent OFF (and
-    /// no override, no WiFi, no workflow session) shows the jumps
-    /// steps.
+    /// Determined from live state, not from the caller's method.
+    /// Priority (highest first), matching turnOffDataIfNeeded, where
+    /// the Silent guard also comes first: Silent ON always means the
+    /// 4-step direct sequence (no toggle ever happens — the workflow
+    /// coordinator toggle path, requestToggleAndWait, is never
+    /// reached under Silent, because turnOffDataIfNeeded returns at
+    /// the Silent guard before the coordinator branch and
+    /// turnOnDataIfNeeded has nothing to restore); then a four-step
+    /// workflow session owns the data toggle (jumps); then WiFi
+    /// needs no toggle; then an override set + reachable refreshes
+    /// directly in-app; otherwise the two Shortcuts jumps. The
+    /// toggle steps （关数据/开数据） are shown ONLY when a data
+    /// toggle will actually happen.
     private func refreshProgressKind() -> StepProgressKind {
+        // Silent first: it outranks everything, matching
+        // turnOffDataIfNeeded. With Silent ON no data toggle ever
+        // happens, so the kind must be direct (4 steps) even when a
+        // workflow session is active; returning jumps there would
+        // show 关数据/开数据 steps that never execute.
+        if CellularRefreshManager.shared.isSilent {
+            return .refreshCellularDirect
+        }
         if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
             return .refreshCellularJumps
         }
         if minimuxer.network.isWifiSatisfied {
             return .refreshWiFi
-        }
-        if CellularRefreshManager.shared.isSilent {
-            return .refreshCellularDirect
         }
         if CellularRefreshManager.shared.directRefreshOverrideActive {
             return .refreshCellularDirect

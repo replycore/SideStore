@@ -412,6 +412,32 @@ class MyAppsViewController: UICollectionViewController
         self.updatesStepProgressCardView = card
     }
 
+    /// Attach a step progress card to a header view. The card is a
+    /// UIView, so it has exactly one superview: attaching it to a
+    /// fresh dequeued header moves it there automatically, and the
+    /// old header releases the leading/trailing/top constraints on
+    /// each attach (the height constraint lives on the card itself).
+    /// Used both when a header is dequeued (the only attach point
+    /// before this fix) and when a task starts while the header is
+    /// already on screen: invalidateLayout() resizes the header but
+    /// does not reliably re-dequeue it, so a card created for a task
+    /// that finishes fast — e.g. a cellular refresh failing at the
+    /// e5 loopback re-probe before any unrelated reload re-dequeues
+    /// the header — would otherwise never enter the visible
+    /// hierarchy, while the nav-bar pill (which attaches directly)
+    /// shows. The dequeue-time attach remains the fallback for a
+    /// header that is off-screen or re-dequeued later.
+    private func attachStepProgressCard(_ card: StepProgressCardView, to headerView: UIView, topAnchor: NSLayoutYAxisAnchor, topConstant: CGFloat)
+    {
+        guard card.superview != headerView else { return }
+        headerView.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.trailingAnchor),
+            card.topAnchor.constraint(equalTo: topAnchor, constant: topConstant),
+        ])
+    }
+
     /// The running task, if it is a download started from the
     /// Updates section — the only task whose card lives in the
     /// updates header.
@@ -465,6 +491,38 @@ class MyAppsViewController: UICollectionViewController
             self.hideStepProgressPill()
         }
         self.collectionView.collectionViewLayout.invalidateLayout()
+
+        // Attach the card to the live header now, not only when the
+        // header is next dequeued. invalidateLayout() grows the
+        // header to fit the card but does not reliably re-dequeue
+        // the already-visible header, so a task that finishes fast
+        // (a cellular refresh failing at the e5 loopback re-probe)
+        // would end before any unrelated reload re-dequeues the
+        // header — the card stays created-but-unattached and
+        // invisible while the pill shows. The dequeue-time attach in
+        // viewForSupplementaryElementOfKind remains the fallback
+        // for a header that is off-screen or re-dequeued later.
+        // The header grows on the pending layout pass before the
+        // next frame, so the card fits once attached.
+        if let task = task
+        {
+            if task.kind == .download
+            {
+                if let card = self.updatesStepProgressCardView,
+                   let headerView = self.collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: Section.updates.rawValue)) as? UpdatesCollectionHeaderView
+                {
+                    self.attachStepProgressCard(card, to: headerView, topAnchor: headerView.button.bottomAnchor, topConstant: StepProgressCardView.gapBelowCard)
+                }
+            }
+            else
+            {
+                if let card = self.stepProgressCardView,
+                   let headerView = self.collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: Section.activeApps.rawValue)) as? InstalledAppsCollectionHeaderView
+                {
+                    self.attachStepProgressCard(card, to: headerView, topAnchor: headerView.topAnchor, topConstant: 0)
+                }
+            }
+        }
     }
 
     /// Create the prompt pill on first use. Same layout as the old
@@ -2369,15 +2427,7 @@ extension MyAppsViewController
                 // ensureUpdatesStepProgressCard).
                 if let card = self.updatesStepProgressCardView
                 {
-                    if card.superview != headerView
-                    {
-                        headerView.addSubview(card)
-                        NSLayoutConstraint.activate([
-                            card.leadingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.leadingAnchor),
-                            card.trailingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.trailingAnchor),
-                            card.topAnchor.constraint(equalTo: headerView.button.bottomAnchor, constant: StepProgressCardView.gapBelowCard),
-                        ])
-                    }
+                    self.attachStepProgressCard(card, to: headerView, topAnchor: headerView.button.bottomAnchor, topConstant: StepProgressCardView.gapBelowCard)
                     if let task = self.currentDownloadTask
                     {
                         card.configure(steps: task.steps, currentStep: task.currentStep)
@@ -2444,15 +2494,7 @@ extension MyAppsViewController
                 // card lives in the updates header.
                 if let card = self.stepProgressCardView
                 {
-                    if card.superview != headerView
-                    {
-                        headerView.addSubview(card)
-                        NSLayoutConstraint.activate([
-                            card.leadingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.leadingAnchor),
-                            card.trailingAnchor.constraint(equalTo: headerView.layoutMarginsGuide.trailingAnchor),
-                            card.topAnchor.constraint(equalTo: headerView.topAnchor),
-                        ])
-                    }
+                    self.attachStepProgressCard(card, to: headerView, topAnchor: headerView.topAnchor, topConstant: 0)
                     if let task = self.currentRefreshTask
                     {
                         card.configure(steps: task.steps, currentStep: task.currentStep)

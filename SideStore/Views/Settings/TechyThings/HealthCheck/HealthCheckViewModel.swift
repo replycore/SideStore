@@ -311,14 +311,32 @@ final class HealthCheckViewModel: ObservableObject {
         case .success:
             let pingSat = m.pingSuccess
             let isPairingLoaded = minimuxer.core.isPairingFileLoaded
-            let pairingSat: Bool? = m.pairingVerified ? true : (isPairingLoaded ? nil : false)
+            // Pairing: the live UDID handshake (pairingVerified) proves
+            // the pairing works, but on cellular that handshake flakes
+            // on route flaps even while the bare TCP probe to the same
+            // peer succeeds — a transport failure, not a pairing
+            // failure. The refresh path, which uses the same pairing,
+            // survives the same flapping with its e1 install retry +
+            // e5 loopback re-probe and never needs a UDID handshake
+            // at all. So a loaded pairing file plus a device reachable
+            // by the TCP probe (pingSuccess) is a functional pairing:
+            // satisfied. A genuinely invalid pairing still surfaces
+            // as .invalidPairing from isReady, which forces
+            // pairingSat false in the failure branch below; a missing
+            // pairing file is false; a loaded pairing with an
+            // unreachable device stays unknown.
+            let pairingSat: Bool? = m.pairingVerified ? true : (isPairingLoaded ? (m.pingSuccess ? true : nil) : false)
             let ddiSat = m.ddi
             return (netSat, vpnSat, ipsecSat, pingSat, pairingSat, ddiSat)
 
         case .failure(let error):
             var pingSat: Bool? = m.pingSuccess
             let isPairingLoaded = minimuxer.core.isPairingFileLoaded
-            var pairingSat: Bool? = m.pairingVerified ? true : (isPairingLoaded ? nil : false)
+            // Same pairing derivation as the success branch above:
+            // a loaded pairing + a reachable device is functional
+            // even when the live UDID handshake flaked on cellular.
+            // .invalidPairing below still forces this false.
+            var pairingSat: Bool? = m.pairingVerified ? true : (isPairingLoaded ? (m.pingSuccess ? true : nil) : false)
             var ddiSat: Bool? = m.ddi
 
             switch error {
