@@ -70,8 +70,58 @@ public final class CellularRefreshManager: @unchecked Sendable {
     /// Loopback-only readiness probe (no network check): is the minimuxer
     /// endpoint reachable over the loopback right now? Used to fail fast
     /// before installing profiles when Loon / the loopback has dropped.
+    ///
+    /// TCP-level probe, NOT the full `isReady`: `isReady` also runs a live
+    /// UDID handshake (lockdownd connect + start session + GetValue), and
+    /// on cellular that handshake flakes for seconds at a time even while
+    /// the bare TCP probe to the same peer succeeds (the health page
+    /// banner shows the same FetchUDID failure while Ping says reachable).
+    /// Gating the install on `isReady` therefore failed refreshes that
+    /// would have succeeded — the install itself only needs a TCP socket
+    /// (its own e1 retry covers a flaky first connect). So the gate
+    /// accepts either a full `isReady` success or a TCP-reachable peer;
+    /// a genuinely unreachable peer still fails fast after `timeout`.
+    /// Same class as the health check's pairing fix (loaded + TCP-reachable
+    /// counts as verified): the UDID handshake is too fragile on cellular
+    /// to gate a TCP-level operation.
     public func isLoopbackReady(timeout: TimeInterval = 2.0) async -> Bool {
-        return await waitForMinimuxerReady(timeout: timeout)
+        let deadline = Date().addingTimeInterval(timeout)
+        debugLog("[CellularRefreshManager] Probing loopback reachability (TCP) before install (timeout: \(timeout)s)...")
+        while Date() < deadline {
+            await minimuxer.network.refreshEndpoint()
+            // Fast path: fully ready (TCP probe + UDID handshake).
+            if case .success(true) = await minimuxer.core.isReady(withNetworkCheck: false) {
+                debugLog("[CellularRefreshManager] Loopback ready (isReady).")
+                return true
+            }
+            // Fallback: the UDID handshake flaked, but the peer answers
+            // a TCP probe, so the install can proceed.
+            if let targetIp = effectiveLoopbackPeerIp(),
+               await minimuxer.core.testDeviceConnection(ifaddr: targetIp) {
+                debugLog("[CellularRefreshManager] Loopback reachable via TCP probe to \(targetIp) (isReady UDID handshake failed); proceeding.")
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        debugLog("[CellularRefreshManager] Timed out waiting for loopback to become reachable.")
+        return false
+    }
+
+    /// The loopback peer the install will actually use: the user-pinned
+    /// override when one is set (override-exclusive, same as minimuxer's
+    /// cache-first fast path — an unreachable override is never silently
+    /// replaced by the discovered peer), otherwise the auto-discovered
+    /// tunnel peer. Nil when no peer is known yet; the TCP fallback is
+    /// then skipped and the gate behaves as before (isReady only).
+    private func effectiveLoopbackPeerIp() -> String? {
+        let override = ConnectionConfig.shared.overrideTunnelPeerIp.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !override.isEmpty {
+            return override
+        }
+        if let peer = ConnectionConfig.shared.tunnelPeerIp, !peer.isEmpty {
+            return peer
+        }
+        return nil
     }
 
     private init() {
