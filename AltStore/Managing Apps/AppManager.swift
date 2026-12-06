@@ -565,13 +565,24 @@ final class AppManager: ObservableObject, @unchecked Sendable
     /// Determined from live state, not from the caller's method: a
     /// four-step workflow session owns the data toggle (jumps), WiFi
     /// needs no toggle, an override set + reachable refreshes directly
-    /// in-app, otherwise the two Shortcuts jumps.
+    /// in-app, otherwise the two Shortcuts jumps. The toggle steps
+    /// （关数据/开数据） are shown ONLY when a data toggle will
+    /// actually happen: Silent Cellular Refresh ON means the refresh
+    /// runs directly with data left on, so there is no toggle and the
+    /// card must use the 4-step direct sequence — showing the 6-step
+    /// jumps sequence under Silent would display two steps that never
+    /// execute (the bar would jump over them). Only Silent OFF (and
+    /// no override, no WiFi, no workflow session) shows the jumps
+    /// steps.
     private func refreshProgressKind() -> StepProgressKind {
         if #available(iOS 17.0, tvOS 17.0, *), CellularWorkflowCoordinator.shared.hasActiveSession {
             return .refreshCellularJumps
         }
         if minimuxer.network.isWifiSatisfied {
             return .refreshWiFi
+        }
+        if CellularRefreshManager.shared.isSilent {
+            return .refreshCellularDirect
         }
         if CellularRefreshManager.shared.directRefreshOverrideActive {
             return .refreshCellularDirect

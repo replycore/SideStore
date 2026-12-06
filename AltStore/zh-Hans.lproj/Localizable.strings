@@ -2331,3 +2331,6 @@
 "Cellular Refreshing" = "蜂窝刷新";
 "Open Shortcuts to turn off data, then tap top-left to return" = "跳转快捷指令关数据，返回点左上角";
 "Open Shortcuts to turn on data, then tap top-left to return" = "跳转快捷指令开数据，返回点左上角";
+"Excluded Peer IPs" = "排除的对端 IP";
+"IP or CIDR, e.g. 100.64.0.0/10" = "IP 或 CIDR，例如 100.64.0.0/10";
+"Auto-discovery never picks these as the device peer — not even for probing. One IP (e.g. 100.73.228.125) or CIDR range (e.g. 100.64.0.0/10) per entry; swipe left on an entry to delete it. Your Device IP override above is not affected." = "自动发现绝不会把这些选为设备对端，探测也不会选。一条填一个 IP（如 100.73.228.125）或一个 CIDR 段（如 100.64.0.0/10）；左滑一条可删除。上面你配的设备 IP 覆盖不受影响。";

@@ -396,9 +396,10 @@ class MyAppsViewController: UICollectionViewController
 
     /// Second card for the "有更新" section header. A UIView can
     /// only have one superview, so the two headers cannot share the
-    /// single card above — but both cards are fed the same shared
-    /// StepProgressCenter.currentTask, so they always show the same
-    /// task in sync.
+    /// single card above. Only one card shows per task: this one for
+    /// a download (started from the Updates section), the
+    /// active-apps card for a refresh — whichever card is shown is
+    /// fed the shared StepProgressCenter.currentTask.
     private func ensureUpdatesStepProgressCard()
     {
         guard self.updatesStepProgressCardView == nil else { return }
@@ -411,20 +412,50 @@ class MyAppsViewController: UICollectionViewController
         self.updatesStepProgressCardView = card
     }
 
+    /// The running task, if it is a download started from the
+    /// Updates section — the only task whose card lives in the
+    /// updates header.
+    private var currentDownloadTask: StepProgressTask? {
+        guard let task = StepProgressCenter.shared.currentTask, task.kind == .download else { return nil }
+        return task
+    }
+
+    /// The running task, if it is a refresh started from the Active
+    /// Apps section — the only task whose card lives in the
+    /// active-apps header. Every non-download kind is a refresh
+    /// (refreshWiFi / refreshCellularDirect / refreshCellularJumps).
+    private var currentRefreshTask: StepProgressTask? {
+        guard let task = StepProgressCenter.shared.currentTask, task.kind != .download else { return nil }
+        return task
+    }
+
     /// Follow the shared center: show the task's steps in the card
     /// and its prompt in the nav-bar pill, or hide both when idle.
-    /// The active-apps header grows to fit the card while a task is
-    /// running; invalidate its layout so the height updates.
+    /// Only ONE card shows per task, in the section where the action
+    /// was initiated: a download (started from the Updates section)
+    /// shows the updates header's card, a refresh (started from the
+    /// Active Apps section) shows the active-apps header's card.
+    /// Showing both cards for the same task stacked two identical
+    /// bars. The header that owns the card grows to fit it while a
+    /// task is running; invalidate its layout so the height updates.
     private func applyStepProgressTask(_ task: StepProgressTask?)
     {
         if let task = task
         {
-            self.ensureStepProgressCard()
-            self.stepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
-            self.stepProgressCardView?.isHidden = false
-            self.ensureUpdatesStepProgressCard()
-            self.updatesStepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
-            self.updatesStepProgressCardView?.isHidden = false
+            if task.kind == .download
+            {
+                self.ensureUpdatesStepProgressCard()
+                self.updatesStepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
+                self.updatesStepProgressCardView?.isHidden = false
+                self.stepProgressCardView?.isHidden = true
+            }
+            else
+            {
+                self.ensureStepProgressCard()
+                self.stepProgressCardView?.configure(steps: task.steps, currentStep: task.currentStep)
+                self.stepProgressCardView?.isHidden = false
+                self.updatesStepProgressCardView?.isHidden = true
+            }
             self.showStepProgressPill(prompt: task.displayPrompt)
         }
         else
@@ -2314,22 +2345,28 @@ extension MyAppsViewController
                     headerView.button.titleLabel?.transform = CGAffineTransform.identity.rotated(by: .pi)
                 }
                 
-                headerView.isHidden = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 <= maximumCollapsedUpdatesCount) && StepProgressCenter.shared.currentTask == nil
-                // ^ A running task keeps the header visible even with
-                // few updates: otherwise the header would stay hidden
-                // (and reserve a blank 98pt gap) exactly when the
-                // card in it is needed.
+                headerView.isHidden = (self.updatesDataSource.fetchedResultsController.fetchedObjects?.count ?? 0 <= maximumCollapsedUpdatesCount) && self.currentDownloadTask == nil
+                // ^ A running download keeps the header visible even
+                // with few updates: otherwise the header would stay
+                // hidden (and reserve a blank 98pt gap) exactly when
+                // the card in it is needed. A refresh task does NOT
+                // keep this header visible — its card lives in the
+                // active-apps header, so an empty 98pt updates header
+                // during a refresh would leave a blank gap.
                 
                 headerView.button.layoutIfNeeded()
 
-                // Inline step progress card, same shared task as the
-                // active-apps header's card: embedded below the
-                // chevron button row (the button stays pinned to the
-                // header's top, so the card hangs off its bottom
-                // instead of the header's top). Same move-to-dequeued-
-                // header pattern as the active-apps card; the height
-                // constraint lives on the card itself (created once
-                // in ensureUpdatesStepProgressCard).
+                // Inline step progress card for downloads started
+                // from this section: embedded below the chevron
+                // button row (the button stays pinned to the header's
+                // top, so the card hangs off its bottom instead of
+                // the header's top). Only a download task shows here;
+                // a refresh task's card lives in the active-apps
+                // header, so this card stays hidden during a refresh.
+                // Same move-to-dequeued-header pattern as the
+                // active-apps card; the height constraint lives on
+                // the card itself (created once in
+                // ensureUpdatesStepProgressCard).
                 if let card = self.updatesStepProgressCardView
                 {
                     if card.superview != headerView
@@ -2341,7 +2378,7 @@ extension MyAppsViewController
                             card.topAnchor.constraint(equalTo: headerView.button.bottomAnchor, constant: StepProgressCardView.gapBelowCard),
                         ])
                     }
-                    if let task = StepProgressCenter.shared.currentTask
+                    if let task = self.currentDownloadTask
                     {
                         card.configure(steps: task.steps, currentStep: task.currentStep)
                         card.isHidden = false
@@ -2403,6 +2440,8 @@ extension MyAppsViewController
                 // each attach (the old header releases them when the
                 // card leaves); the height constraint lives on the
                 // card itself (created once in ensureStepProgressCard).
+                // Only a refresh task shows here; a download task's
+                // card lives in the updates header.
                 if let card = self.stepProgressCardView
                 {
                     if card.superview != headerView
@@ -2414,7 +2453,7 @@ extension MyAppsViewController
                             card.topAnchor.constraint(equalTo: headerView.topAnchor),
                         ])
                     }
-                    if let task = StepProgressCenter.shared.currentTask
+                    if let task = self.currentRefreshTask
                     {
                         card.configure(steps: task.steps, currentStep: task.currentStep)
                         card.isHidden = false
@@ -2891,12 +2930,14 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
         {
         case .noUpdates: return .zero
         case .updates:
-            // While a task is running, the header also grows to fit
-            // the inline step progress card below the chevron row
+            // While a download is running, the header also grows to
+            // fit the inline step progress card below the chevron row
             // (26pt button row + gap + 60pt card), so an update
             // started from this section shows its steps right here;
-            // when idle the height is exactly what it was before.
-            if StepProgressCenter.shared.currentTask != nil
+            // when idle the height is exactly what it was before. A
+            // refresh task does not grow this header — its card lives
+            // in the active-apps header.
+            if self.currentDownloadTask != nil
             {
                 return CGSize(width: collectionView.bounds.width, height: 26 + StepProgressCardView.gapBelowCard + StepProgressCardView.cardHeight)
             }
@@ -2904,11 +2945,13 @@ extension MyAppsViewController: UICollectionViewDelegateFlowLayout
             return CGSize(width: collectionView.bounds.width, height: height)
             
         case .activeApps:
-            // While a task is running, the header grows to fit the
+            // While a refresh is running, the header grows to fit the
             // inline step progress card (60pt) plus the gap above the
             // title row; the label hugs the header's bottom, so the
-            // title row stays exactly where it was.
-            let extraHeight: CGFloat = StepProgressCenter.shared.currentTask == nil ? 0 : (StepProgressCardView.cardHeight + StepProgressCardView.gapBelowCard)
+            // title row stays exactly where it was. A download task
+            // does not grow this header — its card lives in the
+            // updates header.
+            let extraHeight: CGFloat = self.currentRefreshTask == nil ? 0 : (StepProgressCardView.cardHeight + StepProgressCardView.gapBelowCard)
             return CGSize(width: collectionView.bounds.width, height: 48 + extraHeight)
         case .inactiveApps where self.inactiveAppsDataSource.itemCount == 0: return .zero
         case .inactiveApps: return CGSize(width: collectionView.bounds.width, height: 48)
