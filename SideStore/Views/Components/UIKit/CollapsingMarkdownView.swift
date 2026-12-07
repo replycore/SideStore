@@ -217,8 +217,11 @@ final class CollapsingMarkdownView: UIView {
         super.layoutSubviews()
         
         UIView.performWithoutAnimation {
-            // Calculate button height (for spacing)
-            let buttonHeight = toggleButton.sizeThatFits(CGSize(width: 1000, height: 1000)).height
+            // Calculate button height (for spacing). The toggle button
+            // only takes up space when it is visible, i.e. when the text
+            // actually needs collapsing; reserving its height for short
+            // texts left a blank strip underneath them.
+            let buttonHeight = needsCollapsing ? toggleButton.sizeThatFits(CGSize(width: 1000, height: 1000)).height : 0
             
             // Set textView frame to leave space for button
             textView.frame = CGRect(
@@ -257,20 +260,22 @@ final class CollapsingMarkdownView: UIView {
         }
         
         let lineHeight = font.lineHeight
-        let buttonHeight = toggleButton.sizeThatFits(CGSize(width: 1000, height: 1000)).height
+        // Only reserve the toggle button's height when the button is
+        // actually shown (the text needs collapsing). Previously the
+        // button height was always added, so even a one-line note in
+        // an update card carried a hidden button's worth of blank
+        // space below the text.
+        let buttonHeight = needsCollapsing ? toggleButton.sizeThatFits(CGSize(width: 1000, height: 1000)).height : 0
         
-        // Always add button height to reserve space for it
         if isCollapsed && needsCollapsing {
             // When collapsed and needs collapsing, use maximumNumberOfLines
             let collapsedHeight = lineHeight * CGFloat(maximumNumberOfLines) + 
                              lineSpacing * CGFloat(max(0, maximumNumberOfLines - 1))
             return CGSize(width: UIView.noIntrinsicMetric, height: collapsedHeight + buttonHeight)
-        } else if !needsCollapsing {
-            // Text is shorter than max lines - use actual text height
-            let textSize = textView.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
-            return CGSize(width: UIView.noIntrinsicMetric, height: textSize.height + buttonHeight)
         } else {
-            // When expanded and needs collapsing, use full text height plus button
+            // Otherwise the height is the text itself (full height when
+            // expanded, actual height when too short to collapse),
+            // plus the button height only if the button is shown.
             let textSize = textView.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude))
             return CGSize(width: UIView.noIntrinsicMetric, height: textSize.height + buttonHeight)
         }
