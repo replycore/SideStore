@@ -175,6 +175,10 @@ public final class AppBootManager: NSObject {
         async let minimuxerCheck: Void = {
             debugLog("[AppBootManager] performBootSequence(): Minimuxer check starting")
             defer { debugLog("[AppBootManager] performBootSequence(): Minimuxer check completed") }
+            
+            debugLog("[AppBootManager] Migrating pairing files if needed...")
+            PairingFileManager.shared.migratePairingFilesIfNeeded()
+            
             guard let pf = PairingFileManager.shared.fetchPairingFile() else {
                 #if !targetEnvironment(simulator)
                 self.needsPairingPrompt = true

@@ -1129,7 +1129,19 @@ private extension MyAppsViewController
                     }
                 }
                 
-                guard !failures.isEmpty else { return }
+                if failures.isEmpty
+                {
+                    // Manual in-app refresh gets the same
+                    // floating pill as auto-refresh — green on success,
+                    // so the result is visible without opening the log.
+                    let successCount = results.count
+                    let toastView = ToastView(text: String(format: NSLocalizedString("Refresh complete, %d succeeded", comment: ""), successCount), detailText: nil)
+                    toastView.presentationEdge = .top
+                    toastView.edgeOffset = UIOffset(horizontal: 15, vertical: 8)
+                    toastView.backgroundColor = .systemGreen
+                    toastView.show(in: self.view, duration: 3)
+                    return
+                }
                 
                 if let failure = failures.first, results.count == 1
                 {

@@ -108,6 +108,20 @@ public extension InstalledAppProtocol {
         return FileManager.default.fileExists(atPath: fileURL.path) ? fileURL : nil
     }
 
+    /// Cache the profiles a refresh just installed, in the
+    /// same ProvisioningProfiles folder AppInfoView reads, so the detail
+    /// page (dates, profile name/UUID) syncs after every refresh —
+    /// including the host app itself, whose embedded profile file is
+    /// only rewritten on reinstall.
+    func cacheProvisioningProfiles(_ profiles: [ALTProvisioningProfile]) {
+        let directory = self.directoryURL.appendingPathComponent("ProvisioningProfiles")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        for profile in profiles {
+            let fileURL = directory.appendingPathComponent("\(profile.bundleIdentifier).mobileprovision")
+            try? profile.data.write(to: fileURL, options: .atomic)
+        }
+    }
+
     var customProvisioningProfile: ALTProvisioningProfile? {
         guard let url = self.customProvisioningProfileURL else { return nil }
         return try? ALTProvisioningProfile(url: url)

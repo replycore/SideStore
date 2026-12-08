@@ -136,6 +136,7 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
             throw OperationError.invalidParameters("Could not find installed database record for '\(appName)'")
         }
         installedApp.update(provisioningProfile: profiles.values.first!)
+        installedApp.cacheProvisioningProfiles(Array(profiles.values))
         
         if let certStatus = self.context.targetCertStatus {
             installedApp.certificateStatus = certStatus
