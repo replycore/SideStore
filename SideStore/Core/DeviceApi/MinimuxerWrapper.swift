@@ -169,6 +169,62 @@ private func withRemotePairingRetry<T>(_ operation: () async throws -> T) async 
     }
 }
 
+/// Strict loopback probe for the install gate: true only when a TCP
+/// connection actually establishes to the peer at the current service
+/// port. Unlike `testDeviceConnection` (and minimuxer's tcpProbe),
+/// an ECONNREFUSED answer does NOT count: refused means the SYN was
+/// routed through the tunnel and answered with RST — the path works
+/// but nothing is listening on that port, so the install's own
+/// connect would be refused too. Counting refused as reachable let
+/// the gate pass in cellular-only cold start (pairing daemon not
+/// listening on 49152) and the install then failed with
+/// "connect: device socket io failed" on every retry, while every
+/// correction path (Bonjour port re-discovery) stayed untriggered
+/// because the probe never "failed". The health verdict and the
+/// direct-refresh decision keep the lenient refused semantics; only
+/// the install gate is strict. Needs proper testing on device.
+func strictLoopbackProbe(ifaddr: String) async -> Bool {
+    let port = minimuxer.gateway.pairingFileType == .lockdown
+        ? AppConstants.Minimuxer.lockdowndPort
+        : remotePairingPortCache
+    if NetworkUtils.testTCP(ip: ifaddr, port: port, timeoutMs: deviceProbeTimeoutCache) {
+        debugLog("[SideStore] strictLoopbackProbe \(ifaddr):\(port) -> connected (raw)")
+        return true
+    }
+    let nwResult = await NetworkUtils.probeTCPWithNWConnection(ip: ifaddr, port: port)
+    debugLog("[SideStore] strictLoopbackProbe \(ifaddr):\(port) -> \(nwResult) (refused does not pass the install gate)")
+    return nwResult == .reachable
+}
+
+/// One Bonjour RemotePairing port re-discovery attempt for the
+/// install gate / install failure path. Reuses the throttled
+/// discovery machinery; on a found port that differs from the
+/// cached one, updates the cache + gateway port and re-derives the
+/// endpoint so the next probe/install uses the new port. Returns
+/// true when a (possibly unchanged) port was discovered. In
+/// cellular-only cold start nothing may be listening/advertising at
+/// all — then this finds nothing and the caller fails honestly
+/// instead of connecting to a dead port. Needs proper testing on
+/// device: whether browsing finds or wakes anything in that state
+/// is exactly what the log lines here are meant to settle.
+@discardableResult
+func rediscoverRemotePairingPortForLoopbackGate() async -> Bool {
+    debugLog("[SideStore] rediscoverRemotePairingPortForLoopbackGate: triggering Bonjour port re-discovery (current port \(remotePairingPortCache))...")
+    guard let discovered = await resolveDiscoveredRemotePairingPortThrottled() else {
+        debugLog("[SideStore] rediscoverRemotePairingPortForLoopbackGate: discovery found nothing (no service advertised, throttled, or auto-retry disabled)")
+        return false
+    }
+    if discovered != remotePairingPortCache {
+        debugLog("[SideStore] rediscoverRemotePairingPortForLoopbackGate: port changed \(remotePairingPortCache) -> \(discovered); updating gateway and re-deriving endpoint")
+        remotePairingPortCache = discovered
+        minimuxer.set(MinimuxerParams(remotePairingPort: discovered))
+        await minimuxer.network.refreshEndpoint()
+    } else {
+        debugLog("[SideStore] rediscoverRemotePairingPortForLoopbackGate: discovery confirmed current port \(discovered)")
+    }
+    return true
+}
+
 public var minimuxerStatusPublisher: AnyPublisher<Result<Bool, Error>, Never> {
     minimuxer.core.statusPublisher
         .flatMap { result -> AnyPublisher<Result<Bool, Error>, Never> in
@@ -326,7 +382,7 @@ func ensureLoopbackReady() async throws {
         )
     }
     guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.0) else {
-        throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+        throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry. The pairing daemon may not be listening in cellular-only state; turning Wi-Fi on once and off again can wake it.")
     }
 }
 
@@ -399,9 +455,17 @@ func installProvisioningProfiles(_ profileData: Data) async throws {
     // VPN drops and every other failure surface immediately, and a
     // genuinely dead tunnel is delayed by at most ~2 s of sleeps.
     // Bounded by `attempt < 3`: each retry increments `attempt`, so
-    // the loop cannot run forever. Needs proper testing on device:
-    // the retry only helps if the flap clears within the 2 s window.
+    // the loop cannot run forever. On the first such failure, run
+    // one Bonjour port re-discovery before retrying: in
+    // cellular-only cold start the connect is refused because
+    // nothing listens on the cached port, and retrying the same
+    // dead port cannot help — discovery is the only correction path
+    // that can change the target. Needs proper testing on device:
+    // the retry only helps if the flap clears within the 2 s window,
+    // and whether discovery finds/wakes anything in that state is
+    // unproven.
     var attempt = 1
+    var didRediscoverPort = false
     while true {
         do {
             try await withRemotePairingRetry {
@@ -416,6 +480,10 @@ func installProvisioningProfiles(_ profileData: Data) async throws {
                 throw error
             }
             debugLog("[SideStore] installProvisioningProfiles(profileData) attempt \(attempt)/3 failed with transient transport error (\(error)); retrying in 1s...")
+            if !didRediscoverPort {
+                didRediscoverPort = true
+                await rediscoverRemotePairingPortForLoopbackGate()
+            }
             attempt += 1
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             try Task.checkCancellation()

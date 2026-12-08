@@ -67,7 +67,7 @@ final class RefreshAppOperation: BasePipelineOperation<InstallAppOperationContex
             // instead of attempting the install. Same check as
             // InjectBatchProfilesOperation.
             guard await CellularRefreshManager.shared.isLoopbackReady(timeout: 2.0) else {
-                throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry.")
+                throw OperationError.invalidVPN(reason: "Loopback endpoint 10.7.0.1 is not reachable. Loon loopback may have dropped; check that Loon is connected and the loopback plugin is enabled, then retry. The pairing daemon may not be listening in cellular-only state; turning Wi-Fi on once and off again can wake it.")
             }
             // Step progress: profile injection is starting (a jumps
             // refresh shows 注入描述文件). A no-op unless the current

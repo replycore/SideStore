@@ -79,14 +79,43 @@ public final class CellularRefreshManager: @unchecked Sendable {
     /// Gating the install on `isReady` therefore failed refreshes that
     /// would have succeeded — the install itself only needs a TCP socket
     /// (its own e1 retry covers a flaky first connect). So the gate
-    /// accepts either a full `isReady` success or a TCP-reachable peer;
-    /// a genuinely unreachable peer still fails fast after `timeout`.
-    /// Same class as the health check's pairing fix (loaded + TCP-reachable
-    /// counts as verified): the UDID handshake is too fragile on cellular
-    /// to gate a TCP-level operation.
+    /// accepts either a full `isReady` success or a peer that actually
+    /// accepts a TCP connection; a genuinely unreachable peer still
+    /// fails fast after `timeout`. Same class as the health check's
+    /// pairing fix (loaded + TCP-reachable counts as verified): the UDID
+    /// handshake is too fragile on cellular to gate a TCP-level
+    /// operation.
+    ///
+    /// The TCP fallback is STRICT (strictLoopbackProbe): an
+    /// ECONNREFUSED answer does not pass. Refused means the path works
+    /// but nothing listens on the service port — in cellular-only cold
+    /// start the pairing daemon is not listening on 49152, every probe
+    /// is refused instantly, and the old lenient fallback (refused
+    /// counts as reachable) waved the install through to connect to a
+    /// dead port and fail with "device socket io failed" on every
+    /// retry. If the first phase does not become ready, one Bonjour
+    /// port re-discovery runs before a second phase: it is the only
+    /// correction path that can change the connect target, and it
+    /// previously never triggered because the lenient probe never
+    /// "failed". Healthy and handshake-flake paths pay zero added
+    /// delay — discovery runs only after phase 1 fails. Needs proper
+    /// testing on device.
     public func isLoopbackReady(timeout: TimeInterval = 2.0) async -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
         debugLog("[CellularRefreshManager] Probing loopback reachability (TCP) before install (timeout: \(timeout)s)...")
+        if await loopbackReadyPhase(timeout: timeout, phase: 1) {
+            return true
+        }
+        debugLog("[CellularRefreshManager] Loopback gate phase 1 not ready; attempting Bonjour port re-discovery before giving up...")
+        await rediscoverRemotePairingPortForLoopbackGate()
+        if await loopbackReadyPhase(timeout: timeout, phase: 2) {
+            return true
+        }
+        debugLog("[CellularRefreshManager] Loopback gate failed after port re-discovery (phase 2 not ready).")
+        return false
+    }
+
+    private func loopbackReadyPhase(timeout: TimeInterval, phase: Int) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             await minimuxer.network.refreshEndpoint()
             // The tunnel-peer binding lands on the MainActor (Task hop
@@ -99,19 +128,20 @@ public final class CellularRefreshManager: @unchecked Sendable {
             await MainActor.run { }
             // Fast path: fully ready (TCP probe + UDID handshake).
             if case .success(true) = await minimuxer.core.isReady(withNetworkCheck: false) {
-                debugLog("[CellularRefreshManager] Loopback ready (isReady).")
+                debugLog("[CellularRefreshManager] Loopback ready (isReady, phase \(phase)).")
                 return true
             }
-            // Fallback: the UDID handshake flaked, but the peer answers
-            // a TCP probe, so the install can proceed.
+            // Fallback: the UDID handshake flaked, but the peer
+            // actually accepts a TCP connection (strict probe —
+            // refused does not pass), so the install can proceed.
             if let targetIp = effectiveLoopbackPeerIp(),
-               await minimuxer.core.testDeviceConnection(ifaddr: targetIp) {
-                debugLog("[CellularRefreshManager] Loopback reachable via TCP probe to \(targetIp) (isReady UDID handshake failed); proceeding.")
+               await strictLoopbackProbe(ifaddr: targetIp) {
+                debugLog("[CellularRefreshManager] Loopback reachable via strict TCP probe to \(targetIp) (isReady UDID handshake failed, phase \(phase)); proceeding.")
                 return true
             }
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
-        debugLog("[CellularRefreshManager] Timed out waiting for loopback to become reachable.")
+        debugLog("[CellularRefreshManager] Loopback gate phase \(phase) timed out waiting for loopback to become reachable.")
         return false
     }
 
