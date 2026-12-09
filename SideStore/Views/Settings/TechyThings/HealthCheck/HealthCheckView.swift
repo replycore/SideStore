@@ -284,9 +284,12 @@ struct DependencyRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title)
+                // LocalizedStringKey so rows localize from
+                // Localizable.strings; plain Text(String)
+                // renders verbatim.
+                Text(LocalizedStringKey(title))
                     .font(.body)
-                Text(subtitle)
+                Text(LocalizedStringKey(subtitle))
                     .font(.caption)
                     .foregroundColor(.secondary)
             }

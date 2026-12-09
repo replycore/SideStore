@@ -69,6 +69,9 @@ class MyAppsViewController: UICollectionViewController
     private var isUpdateSectionCollapsed = true
     private var expandedAppUpdates = Set<String>()
     private var isRefreshingAllApps = false
+    /// Action deferred until the context menu finishes
+    /// dismissing (see willEnd below).
+    private var pendingContextMenuAction: (() -> Void)?
     private var refreshGroup: RefreshGroup?
     private var sideloadingProgress: Progress?
     private var dropDestinationIndexPath: IndexPath?
@@ -2644,11 +2647,15 @@ extension MyAppsViewController
         let openMenu = UIMenu(title: "", options: .displayInline, children: [openAction])
         
         let refreshAction = UIAction(title: NSLocalizedString("Refresh", comment: ""), image: UIImage(systemName: "arrow.clockwise")) { (action) in
-            self.refresh(installedApp)
+            // Defer until the context menu's dismissal
+            // animation completes (willEnd below): the
+            // row reconfiguring into its progress state
+            // mid-dismissal made the card flash blank.
+            self.deferUntilContextMenuDismissed { self.refresh(installedApp) }
         }
         
         let resignAction = UIAction(title: NSLocalizedString("Resign", comment: ""), image: UIImage(systemName: "signature")) { (action) in
-            self.resign(installedApp)
+            self.deferUntilContextMenuDismissed { self.resign(installedApp) }
         }
         
         let reinstallFromCacheAction = UIAction(title: NSLocalizedString("From Cache", comment: ""), image: UIImage(systemName: "signature")) { (action) in
@@ -2970,9 +2977,59 @@ extension MyAppsViewController
         return preview
     }
     
+    /// Runs `action` after the context menu dismissal
+    /// animation completes. Fallback timer covers the
+    /// menu already being gone when the action fires.
+    private func deferUntilContextMenuDismissed(_ action: @escaping () -> Void)
+    {
+        self.pendingContextMenuAction = action
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let pending = self?.pendingContextMenuAction else { return }
+            self?.pendingContextMenuAction = nil
+            pending()
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, willEndContextMenuInteractionWithConfiguration configuration: UIContextMenuConfiguration, animator: UIContextMenuInteractionAnimating?)
+    {
+        guard let pending = self.pendingContextMenuAction else { return }
+        self.pendingContextMenuAction = nil
+        if let animator
+        {
+            animator.addCompletion { pending() }
+        }
+        else
+        {
+            pending()
+        }
+    }
+
     override func collectionView(_ collectionView: UICollectionView, previewForDismissingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview?
     {
-        return self.collectionView(collectionView, previewForHighlightingContextMenuWithConfiguration: configuration)
+        guard let indexPath = configuration.identifier as? NSIndexPath else { return nil }
+        guard let cell = collectionView.cellForItem(at: indexPath as IndexPath) as? InstalledAppCollectionViewCell else { return nil }
+
+        // Dismissing with the live
+        // bannerView as the preview made the card vanish
+        // for a beat when Refresh was tapped — the system
+        // lifts the actual view out of the cell for the
+        // return animation, leaving the row empty until
+        // it lands. Dismiss with a snapshot instead, so
+        // the real card never leaves its row.
+        let banner = cell.bannerView!
+        let renderer = UIGraphicsImageRenderer(bounds: banner.bounds)
+        let image = renderer.image { _ in
+            banner.drawHierarchy(in: banner.bounds, afterScreenUpdates: false)
+        }
+        let snapshot = UIImageView(image: image)
+        snapshot.frame = banner.frame
+
+        let parameters = UIPreviewParameters()
+        parameters.backgroundColor = .clear
+        parameters.visiblePath = UIBezierPath(roundedRect: banner.bounds, cornerRadius: banner.layer.cornerRadius)
+
+        let target = UIPreviewTarget(container: cell, center: banner.center)
+        return UITargetedPreview(view: snapshot, parameters: parameters, target: target)
     }
     #endif
 }
