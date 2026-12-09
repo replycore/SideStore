@@ -94,7 +94,7 @@ struct HealthCheckView: View {
                 }
                 
                 DependencyRow(
-                    title: healthCheckLocalized("Device Reachability (Ping)"),
+                    title: healthCheckLocalized("Loopback Reachability (Ping)"),
                     subtitle: healthCheckLocalized(viewModel.pingSatisfied == nil ? "Unknown" : (viewModel.isPingSuccessful ? "Reachable" : "Unreachable")),
                     isSatisfied: viewModel.pingSatisfied
                 )

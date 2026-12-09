@@ -3017,10 +3017,18 @@ extension MyAppsViewController
         // it lands. Dismiss with a snapshot instead, so
         // the real card never leaves its row.
         let banner = cell.bannerView!
+        // Hide the expiry pill for the snapshot only:
+        // the returning snapshot fades over the real
+        // card, which by then shows progress instead
+        // of the green pill, so a pill in the snapshot
+        // read as a green ghost flash.
+        let pillWasHidden = banner.button.isHidden
+        banner.button.isHidden = true
         let renderer = UIGraphicsImageRenderer(bounds: banner.bounds)
         let image = renderer.image { _ in
             banner.drawHierarchy(in: banner.bounds, afterScreenUpdates: false)
         }
+        banner.button.isHidden = pillWasHidden
         let snapshot = UIImageView(image: image)
         snapshot.frame = banner.frame
 
